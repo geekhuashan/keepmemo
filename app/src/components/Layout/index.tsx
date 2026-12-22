@@ -95,8 +95,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
 
       <main
         id="page-wrap"
-        style={{ width: isPc ? `calc(100% - ${base.sideBarWidth}px)` : '100%' }}
-        className={`flex !transition-all duration-300 overflow-y-hidden w-full flex-col gap-y-1 bg-secondbackground keepmemo-flomo-main`}
+        className={`flex-1 min-w-0 !transition-all duration-300 overflow-y-hidden w-full flex-col gap-y-1 bg-secondbackground keepmemo-flomo-main`}
       >
         {/* nav bar  */}
         <header

@@ -396,7 +396,7 @@ export const useEditorInit = (
       customWysiwygToolbar: (type: TWYSISYGToolbar, element: HTMLElement) => {
         console.log(type, element)
       },
-      placeholder: t('i-have-a-new-idea'),
+      placeholder: mode === 'create' ? '#选择标签...' : t('i-have-a-new-idea'),
       i18n: {
         ...i18nEditor(t)
       },
@@ -754,4 +754,4 @@ export const useEditorHeight = (
   useEffect(() => {
     onHeightChange?.();
   }, [store.noteType, content, store.files?.length, store.viewMode]);
-}; 
+};
