@@ -28,7 +28,7 @@ bun run tauri:android:build
 - GitHub Release：[`v0.1.0 Android Preview`](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.0)
 - 直接下载 APK：[`keepmemo-v0.1.0-android.apk`](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.0/keepmemo-v0.1.0-android.apk)
 
-构建结果已经验证，Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
+当前本机没有可用的 Java 运行时，`/usr/bin/java` 无法启动，`adb devices -l` 也没有连接 Android 设备。因此，已有 release 包可以下载，但本轮没有重新构建、安装或验收 Android 客户端。Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
 
 ## iOS
 
@@ -42,7 +42,9 @@ bun run tauri:ios:build
 
 设备版本构建需要 Apple signing 环境。模拟器 Debug 构建可以运行 `bun run tauri:ios:simulator`。当前工程最低支持 iOS 15.0，应用标识是 `com.keepmemo.app`。工程声明了麦克风权限、局域网连接说明，并兼容用户自行部署的 HTTP 服务地址。
 
-截至 2026 年 12 月 22 日，iOS Simulator Debug 应用已经生成并安装启动。iOS 真机包还需要 Apple Development Team 和签名配置，当前未完成真机安装验收。
+截至 2026 年 12 月 22 日，iOS 工程已经补齐 UIKit Scene 生命周期配置，兼容当前 Xcode 27.3 和 iOS 27.3 SDK。Xcode 底层构建成功，生成的 Debug `.app` 已安装并启动于 iPhone 17 Simulator 和 iPad Air 11-inch (M2) Simulator。两台模拟器都能显示登录页，移动端表单可见，未出现启动崩溃或白屏。
+
+当前 `bun run tauri:ios:simulator` 仍会在 Tauri 的归档整理阶段返回 `Directory not empty (os error 66)`。这个错误发生在 Xcode 已经报告 `BUILD SUCCEEDED` 之后，DerivedData 中的 `.app` 仍然可以安装和运行。iOS 真机包还需要 Apple Development Team 和签名配置，已连接的 iPhone 17 真机目前没有安装 KeepMemo，因此真机启动、麦克风权限、局域网访问和上传流程尚未验收。
 
 ## 共同验收流程
 

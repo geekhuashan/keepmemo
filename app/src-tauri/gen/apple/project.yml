@@ -57,6 +57,12 @@ targets:
         NSLocalNetworkUsageDescription: KeepMemo connects to the self-hosted server you choose.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: TaoSceneDelegate
     entitlements:
       path: keepmemo_iOS/keepmemo_iOS.entitlements
     scheme:
