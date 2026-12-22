@@ -25,6 +25,8 @@ bun run tauri:android:build
 - 应用标识：`com.keepmemo.app`
 - APK SHA-256：`37f38ae00e79fb5fb1bb34cea3cc8a384d5c18e12d682e2a68fd1ccbaa13a9e6`
 - AAB SHA-256：`6c5800e5fdb7fb53b0671112ef1e72475bed29e9413c02162b41d3267649fbf5`
+- GitHub Release：[`v0.1.0 Android Preview`](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.0)
+- 直接下载 APK：[`keepmemo-v0.1.0-android.apk`](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.0/keepmemo-v0.1.0-android.apk)
 
 构建结果已经验证，Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
 
