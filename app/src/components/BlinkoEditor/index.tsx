@@ -118,7 +118,7 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
   // Use Tauri hotkey hook
 
 
-  return <div className={`h-full flex flex-col ${withoutOutline ? '' : ''}`} ref={editorRef} id='global-editor' data-tauri-drag-region onClick={() => {
+  return <div className={`h-full flex flex-col ${isCreateMode ? 'keepmemo-flomo-composer' : ''} ${withoutOutline ? '' : ''}`} ref={editorRef} id='global-editor' data-tauri-drag-region onClick={() => {
     blinko.isCreateMode = mode == 'create'
   }}>
     <Editor
@@ -144,8 +144,9 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
       }}
       isSendLoading={blinko.upsertNote.loading.value}
       bottomSlot={
-        isCreateMode ? <div className='text-xs text-ignore ml-2'>Drop to upload files</div> :
-          blinko.curSelectedNote?.createdAt ? <div className='text-xs text-desc'>{dayjs(blinko.curSelectedNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div> : null
+        !isCreateMode && blinko.curSelectedNote?.createdAt
+          ? <div className='text-xs text-desc'>{dayjs(blinko.curSelectedNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div>
+          : null
       }
       onSend={async ({ files, references, noteType, metadata }) => {
         if (isCreateMode) {

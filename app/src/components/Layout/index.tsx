@@ -80,7 +80,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
   }
 
   return (
-    <div className={`flex w-full h-mobile-full overflow-x-hidden`} id="outer-container">
+    <div className={`flex w-full h-mobile-full overflow-x-hidden keepmemo-flomo-shell`} id="outer-container">
       <AiWritePop />
 
       <Menu style={{
@@ -96,11 +96,11 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
       <main
         id="page-wrap"
         style={{ width: isPc ? `calc(100% - ${base.sideBarWidth}px)` : '100%' }}
-        className={`flex !transition-all duration-300 overflow-y-hidden w-full flex-col gap-y-1 bg-secondbackground`}
+        className={`flex !transition-all duration-300 overflow-y-hidden w-full flex-col gap-y-1 bg-secondbackground keepmemo-flomo-main`}
       >
         {/* nav bar  */}
         <header
-          className="blinko-mobile-header relative flex md:h-16 md:min-h-16 h-14 min-h-14 items-center justify-between gap-2 px-2 md:px:4 pt-2 md:pb-2 overflow-hidden"
+          className="blinko-mobile-header keepmemo-flomo-header relative flex md:h-16 md:min-h-16 h-14 min-h-14 items-center justify-between gap-2 px-2 md:px:4 pt-2 md:pb-2 overflow-hidden"
           style={!isPc ? {
             position: 'fixed',
             top: 0,
@@ -122,15 +122,17 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
               </Button>
             )}
             <div className="flex flex-1 items-center justify-between">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 keepmemo-page-title-wrap">
                 <div className="w-[4px] h-[16px] bg-primary rounded-xl hidden md:block" />
-                <div className="flex flex-row items-center gap-1">
+                <div className="flex flex-row items-center gap-1 keepmemo-page-title">
                   <div className="font-black select-none">
                     {location.pathname == '/ai'
                       ? !!RootStore.Get(AiStore).currentConversation.value?.title
                         ? RootStore.Get(AiStore).currentConversation.value?.title
                         : t(base.currentTitle)
-                      : t(base.currentTitle)}
+                      : location.pathname === '/' && !searchParams.get('path')
+                        ? t('today')
+                        : t(base.currentTitle)}
                   </div>
                   {searchParams.get('path') != 'trash' ? (
                     <Icon
@@ -202,7 +204,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
 
 
         {/* backdrop  pt-6 -mt-6 to fix the editor tooltip position */}
-        <ScrollArea onBottom={() => { }} className={`${isPc ? 'h-[calc(100%_-_70px)]' : 'h-full'} !overflow-y-auto overflow-x-hidden mt-[-4px]`}>
+        <ScrollArea onBottom={() => { }} className={`${isPc ? 'h-[calc(100%_-_70px)]' : 'h-full'} !overflow-y-auto overflow-x-hidden mt-[-4px] keepmemo-flomo-scroll`}>
           <div className="relative flex h-full w-full flex-col rounded-medium layout-container">
             {children}
           </div>

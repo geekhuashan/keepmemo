@@ -214,10 +214,10 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
         topToolbarElement
       )}
       
-      <div {...getRootProps()} className={`${isDragAccept ? 'border-2 border-green-500 border-dashed' : ''} ${showTopToolbar ? 'h-full flex flex-col' : ''}`}>
+      <div {...getRootProps()} className={`keepmemo-editor-root ${isDragAccept ? 'border-2 border-green-500 border-dashed' : ''} ${showTopToolbar ? 'h-full flex flex-col' : ''}`}>
       <Card
         shadow='none'
-        className={`${showTopToolbar ? 'h-full flex flex-col flex-1 min-h-0 rounded-none border-none shadow-none' : 'rounded-2xl bg-background p-3 shadow-[0_2px_10px_rgba(72,62,47,0.04)]'} relative ${withoutOutline || showTopToolbar ? '' : 'border border-border/80'} !transition-all ${showTopToolbar ? 'overflow-hidden' : 'overflow-visible'}
+        className={`keepmemo-editor-card ${showTopToolbar ? 'h-full flex flex-col flex-1 min-h-0 rounded-none border-none shadow-none' : 'rounded-2xl bg-background p-3 shadow-[0_2px_10px_rgba(72,62,47,0.04)]'} relative ${withoutOutline || showTopToolbar ? '' : 'border border-border/80'} !transition-all ${showTopToolbar ? 'overflow-hidden' : 'overflow-visible'}
         ${store.isFullscreen ? 'fixed inset-0 z-[9999] m-0 rounded-none border-none bg-background shadow-none' : ''}`}
         ref={el => {
           if (el) {
@@ -270,7 +270,7 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
             ))}
 
           {!showTopToolbar && (
-            <div className='flex w-full items-center gap-1 mt-auto'>
+            <div className='flex w-full items-center gap-1 mt-auto keepmemo-editor-actions'>
               {renderToolbar()}
               {renderRightToolbar()}
             </div>

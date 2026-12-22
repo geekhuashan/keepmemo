@@ -32,6 +32,11 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
     searchParams
   };
 
+  const primaryRoutes = base.routerList.filter(i => !i.hiddenSidebar && ['blinko', 'notes', 'todo'].includes(i.title));
+  const secondaryRoutes = base.routerList.filter(i => !i.hiddenSidebar && ['analytics', 'resources', 'archived'].includes(i.title));
+  const hasSecondaryRouteActive = secondaryRoutes.some(i => base.isSideBarActive(routerInfo, i));
+  const [showMoreRoutes, setShowMoreRoutes] = useState(hasSecondaryRouteActive);
+
   useEffect(() => {
     console.log('router.query');
     if (!isPc) {
@@ -42,7 +47,7 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
   return (
     <div
       style={{ width: isPc ? `${base.sideBarWidth}px` : '100%' }}
-      className={`flex h-full flex-1 flex-col p-4 relative bg-background 
+      className={`flex h-full flex-1 flex-col p-4 relative bg-background keepmemo-flomo-sidebar
         ${!base.isDragging ? '!transition-all duration-300' : 'transition-none'} 
         group/sidebar`}
       onMouseEnter={() => setIsHovering(true)}
@@ -58,11 +63,21 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
         />
       )}
 
-      <div className={`flex items-center ${base.isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
+      {!base.isSidebarCollapsed && (
+        <div className="keepmemo-brand" aria-label="KeepMemo">
+          <span className="keepmemo-brand-mark" aria-hidden="true" />
+          <div>
+            <div className="keepmemo-brand-name">keepmemo</div>
+            <div className="keepmemo-brand-caption">{t('quick-capture')}</div>
+          </div>
+        </div>
+      )}
+
+      <div className={`flex items-center ${base.isSidebarCollapsed ? 'justify-center' : 'justify-between'} keepmemo-account-row`}>
         <div className={`flex w-full ${base.isSidebarCollapsed ? 'flex-col-reverse gap-2 justify-center items-center mr-2 mb-2' : 'items-center '}`}>
           {/* Mobile: Display avatar dropdown at the top */}
           <div className={`${base.isSidebarCollapsed ? 'w-full flex justify-center' : ''}`}>
-            <UserAvatarDropdown onItemClick={onItemClick} collapsed={base.isSidebarCollapsed} showOverlay={isHovering} />
+            <UserAvatarDropdown onItemClick={onItemClick} collapsed={true} showOverlay={isHovering} />
           </div>
 
           {/* Toggle sidebar button for PC */}
@@ -91,14 +106,13 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
         </div>
       </div>
 
-      <ScrollShadow className="-mr-[16px] mt-[-5px] h-full max-h-full pr-6 hide-scrollbar">
+      <ScrollShadow className="-mr-[16px] mt-[-5px] h-full max-h-full pr-6 hide-scrollbar keepmemo-nav-scroll">
         <div className={`flex flex-col gap-1 mt-4 font-semibold ${base.isSidebarCollapsed ? 'items-center gap-4' : ''}`}>
-          {base.routerList
-            .filter((i) => !i.hiddenSidebar)
-            .map((i) => (
+          {primaryRoutes.map((i) => (
               <Link
                 key={i.title}
                 to={i.href}
+                data-keepmemo-route={i.title}
                 onClick={() => {
                   base.currentRouter = i;
                   onItemClick?.();
@@ -106,9 +120,37 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
                 className={`flex items-center gap-1 group ${SideBarItem} ${base.isSideBarActive(routerInfo, i) ? '!bg-primary/10 !text-primary' : ''}`}
               >
                 <Icon className={`${base.isSidebarCollapsed ? 'mx-auto' : ''}`} icon={i.icon} width="20" height="20" />
-                {!base.isSidebarCollapsed && <span className="!transition-all">{t(i.title)}</span>}
+                {!base.isSidebarCollapsed && <span className="!transition-all">{i.title === 'blinko' ? t('today') : i.title === 'notes' ? t('all-notes') : t(i.title)}</span>}
               </Link>
-            ))}
+          ))}
+          {!base.isSidebarCollapsed && secondaryRoutes.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="keepmemo-more-toggle"
+                aria-expanded={showMoreRoutes || hasSecondaryRouteActive}
+                onClick={() => setShowMoreRoutes(value => !value)}
+              >
+                <span>{t('more')}</span>
+                <Icon icon={showMoreRoutes || hasSecondaryRouteActive ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="16" height="16" />
+              </button>
+              {(showMoreRoutes || hasSecondaryRouteActive) && secondaryRoutes.map(i => (
+                <Link
+                  key={i.title}
+                  to={i.href}
+                  data-keepmemo-route={i.title}
+                  onClick={() => {
+                    base.currentRouter = i;
+                    onItemClick?.();
+                  }}
+                  className={`flex items-center gap-1 group ${SideBarItem} ${base.isSideBarActive(routerInfo, i) ? '!bg-primary/10 !text-primary' : ''}`}
+                >
+                  <Icon className={`${base.isSidebarCollapsed ? 'mx-auto' : ''}`} icon={i.icon} width="20" height="20" />
+                  <span className="!transition-all">{t(i.title)}</span>
+                </Link>
+              ))}
+            </>
+          )}
           {!base.isSidebarCollapsed && blinkoStore.tagList.value?.listTags.length != 0 && blinkoStore.tagList.value?.listTags && <TagListPanel />}
         </div>
       </ScrollShadow>

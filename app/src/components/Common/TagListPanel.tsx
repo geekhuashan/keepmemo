@@ -91,7 +91,7 @@ export const TagListPanel = observer(() => {
   useEffect(() => { }, [blinko.noteListFilterConfig.tagId])
   return (
     <>
-      <div className="ml-2 my-2 text-xs font-bold text-primary">{t('total-tags')}</div>
+      <div className="keepmemo-tags-heading ml-2 my-2 text-xs font-bold text-primary">{t('tags', 'Tags')}</div>
       <TreeView
         className="mb-4"
         data={flattenTree({

@@ -119,7 +119,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
             <Card
               onContextMenu={e => !isPc && e.stopPropagation()}
               shadow='none'
-              className={`
+              className={`keepmemo-note-card
                 flex flex-col p-4 rounded-2xl border border-border/80 ${glassEffect ? 'bg-transparent' : 'bg-background'} !transition-colors group/card
                 ${isPc && !blinkoItem.isShare && !withoutHoverAnimation ? 'hover:border-primary/30' : ''}
                 ${blinkoItem.isBlog ? 'cursor-pointer' : ''}

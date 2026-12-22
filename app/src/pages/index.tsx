@@ -129,9 +129,9 @@ const Home = observer(() => {
       style={{
         maxWidth: blinko.config.value?.maxHomePageWidth ? `${blinko.config.value?.maxHomePageWidth}px` : '100%'
       }}
-      className={`pt-1 md:p-0 relative h-full flex flex-col-reverse md:flex-col mx-auto w-full`}>
+      className={`pt-1 md:p-0 relative h-full flex flex-col-reverse md:flex-col mx-auto w-full keepmemo-flomo-home`}>
 
-      {store.showEditor && isPc && !blinko.config.value?.hidePcEditor && <div className='px-2 md:px-6' >
+      {store.showEditor && isPc && !blinko.config.value?.hidePcEditor && <div className='px-2 md:px-6 keepmemo-composer-shell' >
         <BlinkoEditor mode='create' key='create-key' onHeightChange={height => {
           if (!isPc) return
           store.editorHeight = height
@@ -156,7 +156,7 @@ const Home = observer(() => {
             blinko.onBottom();
           }}
           style={{ height: store.showEditor ? `calc(100% - ${(isPc ? (!store.showEditor ? store.editorHeight : 10) : 0)}px)` : '100%' }}
-          className={`px-2 mt-0 md:${blinko.config.value?.hidePcEditor ? 'mt-0' : 'mt-4'} md:px-6 w-full max-w-[920px] mx-auto h-full !transition-all scroll-area`}>
+          className={`px-2 mt-0 md:${blinko.config.value?.hidePcEditor ? 'mt-0' : 'mt-4'} md:px-6 w-full max-w-[920px] mx-auto h-full !transition-all scroll-area keepmemo-flomo-feed`}>
 
           {isTodoView ? (
             <div className="timeline-view relative">
@@ -197,7 +197,7 @@ const Home = observer(() => {
                     1280: 1,
                     768: blinko.config?.value?.smallDeviceCardColumns ? Number(blinko.config?.value?.smallDeviceCardColumns) : 1
                   }}
-                  className="card-masonry-grid"
+                  className="card-masonry-grid keepmemo-note-list"
                   columnClassName="card-masonry-grid_column">
                   {
                     localNotes?.map((i, index) => {

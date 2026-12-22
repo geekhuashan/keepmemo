@@ -53,7 +53,7 @@ export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpande
   };
 
   return (
-    <div className={`flex items-center select-none ${isExpanded ? 'mb-4' : 'mb-1'}`}>
+    <div className={`flex items-center select-none keepmemo-card-header ${isExpanded ? 'mb-4' : 'mb-1'}`}>
       <div className={`flex items-center w-full gap-1 ${isExpanded ? 'text-base' : 'text-xs'}`}>
         {blinkoItem.isShare && !isShareMode && (
           <Tooltip content={t('shared')} delay={1000}>

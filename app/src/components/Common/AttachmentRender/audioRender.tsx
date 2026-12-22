@@ -376,7 +376,7 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
         className="group"
       >
         <div
-          className="flex items-center gap-3 p-3 bg-blue-500/10 hover:bg-blue-500/20 rounded-2xl cursor-pointer transition-all duration-200 max-w-xs"
+          className="keepmemo-audio-bubble flex items-center gap-3 p-3 bg-blue-500/10 hover:bg-blue-500/20 rounded-2xl cursor-pointer transition-all duration-200 max-w-xs"
           onClick={toggleVoicePlay}
         >
           {/* Play button */}
@@ -468,7 +468,7 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
                 {isVoiceMessage ? (
                   <VoiceMessageRender file={file} />
                 ) : (
-                <div className={`group relative flex items-center gap-3 p-2 md:p-3 cursor-pointer !transition-all rounded-xl ${getBackgroundStyle(metadata?.coverUrl)}`}>
+                <div className={`keepmemo-audio-track group relative flex items-center gap-3 p-2 md:p-3 cursor-pointer !transition-all rounded-xl ${getBackgroundStyle(metadata?.coverUrl)}`}>
                   {metadata?.coverUrl && (
                     <>
                       <div

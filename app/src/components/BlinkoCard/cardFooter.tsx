@@ -19,7 +19,7 @@ interface CardFooterProps {
 export const CardFooter = ({ blinkoItem, blinko, isShareMode }: CardFooterProps) => {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center">
+    <div className="flex items-center keepmemo-card-footer">
       <ConvertTypeButton blinkoItem={blinkoItem} />
       <RightContent blinkoItem={blinkoItem} t={t} />
     </div>

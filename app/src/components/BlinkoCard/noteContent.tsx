@@ -15,7 +15,7 @@ interface NoteContentProps {
 
 export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMode }: NoteContentProps) => {
   return (
-    <>
+    <div className="keepmemo-note-body">
       <MarkdownRender
         content={blinkoItem.content}
         onChange={(newContent) => {
@@ -40,6 +40,6 @@ export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMo
           blinko.updateTicker++;
         }}
       />
-    </>
+    </div>
   );
 });

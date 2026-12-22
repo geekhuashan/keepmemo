@@ -50,7 +50,9 @@ export const NoteTranscriptionPanel = ({
   const [retryingId, setRetryingId] = useState<number | null>(null);
   const [insertingId, setInsertingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
   const hasAudio = useMemo(() => attachments.some(isAudioAttachment), [attachments]);
+  const hasPendingRecord = records.some(record => record.status === 'pending' || record.status === 'processing');
 
   const loadRecords = async () => {
     if (!noteId || !hasAudio || isShareMode) return;
@@ -80,8 +82,9 @@ export const NoteTranscriptionPanel = ({
   }, [noteId, hasAudio, isShareMode]);
 
   useEffect(() => {
-    const hasPendingRecord = records.some(record => record.status === 'pending' || record.status === 'processing');
     if (!hasPendingRecord) return;
+
+    setIsExpanded(true);
 
     const interval = window.setInterval(() => {
       void loadRecords();
@@ -149,12 +152,22 @@ export const NoteTranscriptionPanel = ({
   };
 
   return (
-    <section className="mt-3 rounded-xl border border-divider bg-secondbackground/60 p-3">
-      <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+    <section className="keepmemo-transcription-panel mt-3 rounded-xl border border-divider bg-secondbackground/60 p-3">
+      <button
+        type="button"
+        className="keepmemo-transcription-toggle mb-0 flex w-full items-center gap-2 text-sm font-medium"
+        aria-expanded={isExpanded}
+        onClick={() => setIsExpanded(value => !value)}
+      >
         <Icon icon="tabler:waveform" width={18} height={18} className="text-primary" />
         <span>{t('voice-transcription', '语音转录')}</span>
+        {records.length > 0 && <span className="keepmemo-transcription-count">{records.length}</span>}
+        <span className="keepmemo-transcription-action">
+          {isExpanded ? t('collapse', '收起') : t('view', '查看')}
+        </span>
         {loading && <Icon icon="svg-spinners:180-ring-with-bg" width={16} height={16} className="ml-auto" />}
-      </div>
+        {!loading && <Icon icon={isExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'} width={18} height={18} className="ml-auto" />}
+      </button>
 
       {error && (
         <div className="mb-2 rounded-md bg-danger-50 px-2 py-1 text-xs text-danger">
@@ -162,19 +175,19 @@ export const NoteTranscriptionPanel = ({
         </div>
       )}
 
-      {records.length === 0 && !loading && (
+      {isExpanded && records.length === 0 && !loading && (
         <div className="text-xs text-foreground-500">
           {t('transcription-not-ready', '转录任务尚未生成，配置语音模型后可重试。')}
         </div>
       )}
 
-      <div className="flex flex-col gap-3">
+      {isExpanded && <div className="mt-3 flex flex-col gap-3">
         {records.map(record => {
           const text = drafts[record.id] ?? record.editedText ?? record.rawText;
           const canEditText = record.status === 'completed' || Boolean(text);
 
           return (
-            <div key={record.id} className="rounded-lg border border-divider bg-background p-3">
+            <div key={record.id} className="keepmemo-transcription-record rounded-lg border border-divider bg-background p-3">
               <div className="mb-2 flex items-center justify-between gap-2 text-xs text-foreground-500">
                 <span>{getStatusLabel(record.status, t)}</span>
                 {record.model && <span className="truncate">{record.model}</span>}
@@ -226,7 +239,7 @@ export const NoteTranscriptionPanel = ({
             </div>
           );
         })}
-      </div>
+      </div>}
     </section>
   );
 };
