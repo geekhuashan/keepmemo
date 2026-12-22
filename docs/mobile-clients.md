@@ -18,17 +18,17 @@ bun run tauri:android:build
 
 输出 APK 或 AAB 会放在 `app/src-tauri/gen/android/app/build/outputs/` 下。应用标识是 `com.keepmemo.app`，快捷方式和语音小组件使用 `keepmemo://shortcut/...`。
 
-截至 2026 年 12 月 22 日，Android release 包已经构建完成：
+截至 2026 年 12 月 23 日（北京时间），Android release 包已按当前 `main` 提交 `e07fc33f8184dbe0f644276c7ac12fcd5ff22382` 重新构建：
 
 - APK：`app-universal-release.apk`
 - AAB：`app-universal-release.aab`
 - 应用标识：`com.keepmemo.app`
-- APK SHA-256：`37f38ae00e79fb5fb1bb34cea3cc8a384d5c18e12d682e2a68fd1ccbaa13a9e6`
-- AAB SHA-256：`6c5800e5fdb7fb53b0671112ef1e72475bed29e9413c02162b41d3267649fbf5`
-- GitHub Release：[`v0.1.0 Android Preview`](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.0)
-- 直接下载 APK：[`keepmemo-v0.1.0-android.apk`](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.0/keepmemo-v0.1.0-android.apk)
+- APK SHA-256：`7334769d5d493aaa82416cb0ca0a539b103ee6dec56da1bdc1008c623964a115`
+- AAB SHA-256：`64b2640e72cbab8bf1d83a20f8b38154f2d27733eee4471dae5cbeb4aebe9eff`
+- GitHub Release：[`v0.1.1 Android Preview`](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.1)
+- 直接下载 APK：[`keepmemo-v0.1.1-android.apk`](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.1/keepmemo-v0.1.1-android.apk)
 
-当前本机没有可用的 Java 运行时，`/usr/bin/java` 无法启动，`adb devices -l` 也没有连接 Android 设备。因此，已有 release 包可以下载，但本轮没有重新构建、安装或验收 Android 客户端。Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
+本次构建使用 Java 17、Android SDK 和 NDK 28.2，生成了 arm64 APK 与 AAB。当前没有连接 Android 设备，Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
 
 ## iOS
 
