@@ -1,0 +1,92 @@
+services:
+  keepmemo:
+    build:
+      context: ./source
+      dockerfile: dockerfile
+      args:
+        USE_MIRROR: ${USE_MIRROR:-false}
+    image: ${KEEPMEMO_IMAGE:-keepmemo:fnos-dev}
+    container_name: ${KEEPMEMO_CONTAINER_NAME:-keepmemo-local}
+    restart: unless-stopped
+    entrypoint: ["/usr/bin/dumb-init", "--"]
+    command: ["/bin/sh", "-c", "./start.sh"]
+    ports:
+      - "${KEEPMEMO_HOST_PORT:-1111}:1111"
+    environment:
+      NODE_ENV: production
+      PORT: 1111
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      DISABLE_SECURE_COOKIE: ${DISABLE_SECURE_COOKIE:-true}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://192.168.1.10:1111}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://192.168.1.10:1111}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET must be set in .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-keepmemo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-keepmemo}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/.blinko
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:1111/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - keepmemo-network
+
+  postgres:
+    image: postgres:14-alpine
+    container_name: ${POSTGRES_CONTAINER_NAME:-keepmemo-postgres-local}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-keepmemo}
+      POSTGRES_USER: ${POSTGRES_USER:-keepmemo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - keepmemo-network
+
+  asr:
+    profiles: ["local-asr"]
+    image: ${KEEPMEMO_ASR_IMAGE:-whisper-vulkan:local}
+    container_name: ${KEEPMEMO_ASR_CONTAINER_NAME:-keepmemo-asr-local}
+    restart: unless-stopped
+    command: ["python3", "-u", "/opt/keepmemo-asr/asr_server.py"]
+    environment:
+      ASR_PORT: 9000
+      WHISPER_CLI: ${WHISPER_CLI:-/whisper/whisper.cpp/build/bin/whisper-cli}
+      WHISPER_MODEL: ${WHISPER_MODEL:-/models/ggml-large-v3-turbo-q8_0.bin}
+      WHISPER_BUILD: ${WHISPER_BUILD:-/whisper/whisper.cpp/build}
+      WHISPER_THREADS: ${WHISPER_THREADS:-2}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-zh}
+      WHISPER_PROMPT: ${WHISPER_PROMPT:-以下是普通话内容，使用简体中文和标点。}
+    volumes:
+      - ./asr_server.py:/opt/keepmemo-asr/asr_server.py:ro
+      - ${WHISPER_ROOT:-/vol1/1000/Docker/whisper-vulkan}:/whisper:ro
+      - ${WHISPER_MODEL_ROOT:-/vol1/1000/Docker/dedao-asr}:/models:ro
+    devices:
+      - /dev/dri:/dev/dri
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+    networks:
+      - keepmemo-network
+
+networks:
+  keepmemo-network:
+    driver: bridge

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content" />
+  <meta name="application-name" content="KeepMemo" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="KeepMemo" />
+
+  <link rel="apple-touch-icon" sizes="120x120" href="/icons/Square142x142Logo.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="/icons/Square150x150Logo.png" />
+  <link rel="apple-touch-icon" sizes="167x167" href="/icons/Square284x284Logo.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/Square284x284Logo.png" />
+
+  <meta name="description" content="KeepMemo, an agent-ready self-hosted notebook for quick text and voice capture." />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="msapplication-config" content="/icons/browserconfig.xml" />
+  <meta name="msapplication-TileColor" content="#2B5797" />
+  <meta name="msapplication-tap-highlight" content="no" />
+  <meta name="theme-color" content="#ffffff" />
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="shortcut icon" href="/favicon.svg" />
+  <title>KeepMemo · 先记着</title>
+
+  <meta name="apple-mobile-web-app-status-bar-style" content="#ffffff" />
+  <!-- 
+  <script src="https://unpkg.com/vconsole@latest/dist/vconsole.min.js"></script>
+  <script>
+    var vConsole = new window.VConsole();
+  </script> -->
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+  <script type="text/javascript" id="vditorIconScript">
+    document.body.insertAdjacentHTML('afterBegin', `
+    <svg style="position: absolute; width: 0; height: 0; overflow: hidden;" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+     
+      <symbol id="vditor-icon-up" viewBox="0 0 32 32">
+        <path d="M31.936 26.244l-14.846-20.466c-0.539-0.741-1.642-0.741-2.177 0l-14.85 20.466c-0.040 0.055-0.064 0.124-0.064 0.198 0 0.186 0.151 0.337 0.337 0.337 0 0 0.001 0 0.001 0h3.158c0.215 0 0.417-0.105 0.543-0.278l11.961-16.488 11.961 16.488c0.126 0.173 0.328 0.278 0.543 0.278h3.158c0.274 0 0.434-0.312 0.274-0.535z"></path>
+      </symbol>
+    </defs>
+  </svg>`)
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,12 @@
+{
+    "app": {
+      "windows": [
+        {
+          "title": "KeepMemo · 先记着",
+          "fullscreen": true,
+          "focus": true,
+          "resizable": false
+        }
+      ]
+    }
+  }
