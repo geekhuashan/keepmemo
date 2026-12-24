@@ -1,6 +1,7 @@
 package com.plugin.blinko
 
 import android.app.Activity
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -15,8 +16,12 @@ class SetColorArgs {
 
 
 @TauriPlugin
-class BlinkoPlugin(private val activity: Activity): Plugin(activity) {
+class BlinkoPlugin(private var activity: Activity): Plugin(activity) {
     private val implementation = Blinko()
+
+    override fun onResume(activity: AppCompatActivity) {
+        this.activity = activity
+    }
 
     @Command
     fun setcolor(invoke: Invoke) {

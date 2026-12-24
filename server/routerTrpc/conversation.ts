@@ -90,9 +90,17 @@ export const conversationRouter = router({
           },
           include: {
             messages: {
-              orderBy: {
-                createdAt: 'asc'
-              }
+              where: { role: { in: ['user', 'assistant', 'system'] } },
+              orderBy: { createdAt: 'asc' },
+              // Message metadata can contain private note snapshots and tool payloads.
+              select: {
+                id: true,
+                content: true,
+                role: true,
+                conversationId: true,
+                createdAt: true,
+                updatedAt: true,
+              },
             },
             account: {
               select: {
@@ -108,7 +116,10 @@ export const conversationRouter = router({
           throw new Error('Conversation not found or not shared');
         }
 
-        return conversation;
+        return {
+          ...conversation,
+          messages: conversation.messages.map(message => ({ ...message, metadata: null })),
+        };
       } catch (error) {
         throw new Error('Invalid share link');
       }

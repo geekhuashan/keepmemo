@@ -11,14 +11,15 @@ import org.json.JSONObject
 import com.plugin.blinko.Blinko
 
 class MainActivity : TauriActivity() {
+    // Bind Back to this activity's WebView even when Android recreates the window.
+    override val handleBackNavigation = true
     private var hasInjectedShortcut = false
     private var hasInjectedShare = false
     private val blinko = Blinko()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Apply saved theme before super.onCreate to prevent flash
-        blinko.applyStartupTheme(this)
         super.onCreate(savedInstanceState)
+        window.decorView.post { if (!isDestroyed) blinko.applyStartupTheme(this) }
         enableWebViewBounceEffect()
         handleShortcutIntent()
         handleShareIntent()

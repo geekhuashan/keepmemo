@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Swiper, SwiperSlide, } from "swiper/react";
+import { Swiper, SwiperSlide } from 'swiper/react';
+import type { Swiper as SwiperInstance } from 'swiper';
+import { useAgent } from '@/components/Agent/context';
 import "swiper/css";
 import "swiper/css/effect-cards";
 import { EffectCards, Virtual } from 'swiper/modules';
@@ -26,7 +28,8 @@ import { BlinkoCard } from '@/components/BlinkoCard';
 import { ScrollArea } from '@/components/Common/ScrollArea';
 const App = observer(() => {
   const blinko = RootStore.Get(BlinkoStore)
-  const swiperRef = useRef(null);
+  const agent = useAgent();
+  const swiperRef = useRef<SwiperInstance | null>(null);
   const { t } = useTranslation()
   const isPc = useMediaQuery('(min-width: 768px)')
   const store = RootStore.Local(() => ({
@@ -35,9 +38,6 @@ const App = observer(() => {
       return store.isRandomReviewMode
         ? blinko.randomReviewNoteList.value?.[store.currentIndex] ?? null
         : blinko.dailyReviewNoteList.value?.[store.currentIndex] ?? null
-    },
-    handleSlideChange: async (_swiper) => {
-      store.currentIndex = _swiper.activeIndex
     },
     isRandomReviewMode: false,
     get isBlinko() {
@@ -53,21 +53,44 @@ const App = observer(() => {
         origin: { y: 0.6, x: isPc ? 0.6 : 0.5 }
       });
     }
-  }, [blinko.dailyReviewNoteList.value, blinko.randomReviewNoteList.value, store.isRandomReviewMode])
+  }, [blinko.dailyReviewNoteList.value?.length, store.isRandomReviewMode])
 
-  const reviewNotes = store.isRandomReviewMode
-    ? blinko.randomReviewNoteList.value ?? []
-    : blinko.dailyReviewNoteList.value ?? []
+  const deck = store.isRandomReviewMode ? blinko.randomReviewNoteList : blinko.dailyReviewNoteList;
+  const reviewNotes = deck.value ?? [];
+
+  useEffect(() => {
+    if (store.currentIndex >= reviewNotes.length) {
+      store.currentIndex = Math.max(0, reviewNotes.length - 1);
+      swiperRef.current?.slideTo(store.currentIndex, 0);
+    }
+  }, [reviewNotes.length, store]);
+
+  const resetDeck = () => {
+    store.currentIndex = 0;
+    swiperRef.current?.slideTo(0, 0);
+  };
 
   return (
-    <ScrollArea fixMobileTopBar className="App h-full overflow-hidden mt-2">
-      <div className="flex justify-center mb-2">
+    <ScrollArea fixMobileTopBar className="keepmemo-review h-full overflow-x-hidden">
+      <div className="keepmemo-review-bar">
+        {!!reviewNotes.length && <>
+          <button type="button" aria-label={t('previous-memo')} className="keepmemo-icon" disabled={!store.currentIndex}
+            onClick={() => swiperRef.current?.slidePrev()}>
+            <Icon icon="tabler:chevron-left" width={18} height={18} />
+          </button>
+          <span aria-live="polite">{store.currentIndex + 1} / {reviewNotes.length}</span>
+          <button type="button" aria-label={t('next-memo')} className="keepmemo-icon" disabled={store.currentIndex >= reviewNotes.length - 1}
+            onClick={() => swiperRef.current?.slideNext()}>
+            <Icon icon="tabler:chevron-right" width={18} height={18} />
+          </button>
+        </>}
         <Button
           color={store.isRandomReviewMode ? "primary" : "default"}
           variant={store.isRandomReviewMode ? "solid" : "flat"}
-          className="text-sm"
+          className="text-sm ml-auto"
           startContent={<Icon icon="tabler:cards" width="16" height="16" />}
           onPress={() => {
+            resetDeck();
             store.isRandomReviewMode = !store.isRandomReviewMode
             if (store.isRandomReviewMode) {
               blinko.randomReviewNoteList.call({ limit: 30 })
@@ -82,8 +105,9 @@ const App = observer(() => {
         {store.isRandomReviewMode && (
           <Button
             className="ml-2 text-sm"
-            isIconOnly
+            isIconOnly aria-label={t('refresh')}
             onPress={() => {
+              resetDeck();
               blinko.randomReviewNoteList.call({ limit: 30 });
             }}
           >
@@ -95,15 +119,13 @@ const App = observer(() => {
       {
         reviewNotes.length != 0 && <>
           <Swiper
-            onSwiper={(swiper) => {
-              //@ts-ignore
-              swiperRef.current = swiper;
-            }}
-            onSlideChange={(swiper) => store.handleSlideChange(swiper)}
-            effect={"cards"}
+            onSwiper={swiper => { swiperRef.current = swiper; }}
+            onSlideChange={swiper => { store.currentIndex = swiper.activeIndex; }}
+            effect="cards"
+            cardsEffect={{ perSlideOffset: 3, rotate: false, slideShadows: false }}
             grabCursor={true}
             modules={[EffectCards, Virtual]}
-            className="mt-5 md:mt-4 w-[300px] h-[calc(100vh_-_300px)] md:w-[550px] "
+            className="keepmemo-deck"
             allowSlideNext={true}
             allowSlidePrev={true}
             touchRatio={1}
@@ -120,22 +142,16 @@ const App = observer(() => {
           >
             {
               reviewNotes.map((i, index) => (
-                <SwiperSlide key={i.id} virtualIndex={index} data-id={i.id} className='bg-background shadow-lg p-4 w-full overflow-hidden h-full'>
-                  <div className='bg-background p-0 w-full overflow-y-scroll h-full'>
-                    <div className='flex items-center gap-2 mb-2'>
-                      <div className='text-xs text-desc'>{dayjs(i.createdAt).fromNow()}</div>
-                      {
-                        store.isBlinko ?
-                          <div className='flex items-center justify-start ml-auto'>
-                            <Icon className='text-yellow-500' icon="basil:lightning-solid" width="12" height="12" />
-                            <div className='text-desc text-xs font-bold ml-1'>{t('blinko')}</div>
-                          </div> :
-                          <div className='flex items-center justify-start  ml-auto'>
-                            <Icon className='text-blue-500' icon="solar:notes-minimalistic-bold-duotone" width="12" height="12" />
-                            <div className='text-desc text-xs font-bold ml-1'>{t('note')}</div>
-                          </div>
-                      }
-                    </div>
+                <SwiperSlide key={i.id} virtualIndex={index} data-id={i.id} className="keepmemo-review-card">
+                  <div className="keepmemo-review-meta">
+                    <time>{dayjs(i.createdAt).format('YYYY-MM-DD HH:mm')}</time>
+                    <span>{t(i.type === NoteType.TODO ? 'todo' : i.type === NoteType.BLINKO ? 'quick-capture' : 'note')}</span>
+                    <button type="button" className="km-text-button ml-auto swiper-no-swiping"
+                      onClick={() => agent.open('organize', [i.id])}>
+                      <Icon icon="tabler:stars" width={16} height={16} />{t('agent-hand-off')}
+                    </button>
+                  </div>
+                  <div className="keepmemo-note-body">
                     <MarkdownRender content={i.content} onChange={(newContent) => {
                       i.content = newContent
                       blinko.upsertNote.call({ id: i.id, content: newContent, refresh: false })
@@ -149,21 +165,22 @@ const App = observer(() => {
             }
           </Swiper>
 
-          <div className="mt-8 flex items-center justify-center px-6 gap-4">
+          <div className="keepmemo-review-actions">
             {
               !store.isRandomReviewMode &&
               <Tooltip content={t('reviewed')}>
-                <Button onPress={async e => {
+                <Button aria-label={t('reviewed')} onPress={async () => {
                   if (!store.currentNote) return
-                  PromiseCall(api.notes.reviewNote.mutate({ id: store.currentNote!.id! }))
+                  await PromiseCall(api.notes.reviewNote.mutate({ id: store.currentNote.id }))
                 }} isIconOnly color='primary' startContent={<Icon icon="ci:check-all" width="24" height="24" />} />
               </Tooltip>
             }
             <Tooltip content={store.isBlinko ? t('convert-to-note') : t('convert-to-blinko')}>
-              <Button isIconOnly onPress={async e => {
-                if (!store.currentNote) return
-                await blinko.upsertNote.call({ id: store.currentNote.id, type: store.isBlinko ? NoteType.NOTE : NoteType.BLINKO })
-                await api.notes.reviewNote.mutate({ id: store.currentNote!.id! })
+              <Button isIconOnly aria-label={store.isBlinko ? t('convert-to-note') : t('convert-to-blinko')} onPress={async () => {
+                const note = store.currentNote;
+                if (!note) return;
+                await blinko.upsertNote.call({ id: note.id, type: store.isBlinko ? NoteType.NOTE : NoteType.BLINKO })
+                await api.notes.reviewNote.mutate({ id: note.id })
                 await blinko.dailyReviewNoteList.call()
               }}
                 color='default'
@@ -172,9 +189,9 @@ const App = observer(() => {
             </Tooltip>
 
             <Tooltip content={t('edit')} >
-              <Button onPress={async e => {
+              <Button onPress={async () => {
                 if (!store.currentNote) return
-                const note = await api.notes.detail.mutate({ id:  store.currentNote.id! })
+                const note = await api.notes.detail.mutate({ id: store.currentNote.id })
                 RootStore.Get(DialogStandaloneStore).setData({
                   isOpen: true,
                   onlyContent: true,
@@ -182,38 +199,39 @@ const App = observer(() => {
                   size: '4xl',
                   content: <BlinkoCard blinkoItem={note!} withoutHoverAnimation />
                 })
-              }} isIconOnly color='default' startContent={<Icon icon="tabler:edit" width="20" height="20" />}></Button>
+              }} isIconOnly aria-label={t('edit')} color='default' startContent={<Icon icon="tabler:edit" width="20" height="20" />}></Button>
             </Tooltip>
 
 
             <Tooltip content={t('archive')} >
-              <Button onPress={async e => {
+              <Button onPress={async () => {
                 if (!store.currentNote) return
                 await blinko.upsertNote.call({ id: store.currentNote.id, isArchived: true })
-                await blinko.dailyReviewNoteList.call()
-              }} isIconOnly color='default' startContent={<Icon icon="eva:archive-outline" width="20" height="20" />}></Button>
+                if (store.isRandomReviewMode) await blinko.randomReviewNoteList.call({ limit: 30 })
+              }} isIconOnly aria-label={t('archive')} color='default' startContent={<Icon icon="eva:archive-outline" width="20" height="20" />}></Button>
             </Tooltip>
 
             <Button
-              onPress={async e => {
-                if (!store.currentNote) return
+              onPress={() => {
+                const note = store.currentNote;
+                if (!note) return
                 showTipsDialog({
                   title: t('confirm-to-delete'),
-                  content: t('this-operation-removes-the-associated-label-and-cannot-be-restored-please-confirm'),
+                  content: t('review-trash-confirm'),
                   onConfirm: async () => {
-                    await api.notes.deleteMany.mutate({ ids: [store.currentNote!.id!] })
-                    await blinko.dailyReviewNoteList.call()
+                    await PromiseCall(api.notes.trashMany.mutate({ ids: [note.id] }))
+                    if (store.isRandomReviewMode) await blinko.randomReviewNoteList.call({ limit: 30 })
                     RootStore.Get(DialogStandaloneStore).close()
                   }
                 })
-              }} isIconOnly color='danger' startContent={<Icon icon="mingcute:delete-2-line" width="20" height="20" />}></Button>
+              }} isIconOnly aria-label={t('delete')} variant="light" color='danger' startContent={<Icon icon="mingcute:delete-2-line" width="20" height="20" />}></Button>
           </div>
         </>
       }
 
-      {reviewNotes.length == 0 && <div className='select-none text-ignore flex items-center justify-center gap-2 w-full mt-2 md:mt-10'>
+      {deck.value && !deck.loading.value && reviewNotes.length === 0 && <div className='select-none text-ignore flex items-center justify-center gap-2 w-full mt-2 md:mt-10'>
         <Icon icon="line-md:coffee-half-empty-twotone-loop" width="24" height="24" />
-        <div className='text-md text-ignore font-bold'>{t('congratulations-youve-reviewed-everything-today')}</div>
+        <div className='text-md text-ignore font-bold'>{t(store.isRandomReviewMode ? 'no-matching-notes' : 'congratulations-youve-reviewed-everything-today')}</div>
       </div>}
     </ScrollArea>
 

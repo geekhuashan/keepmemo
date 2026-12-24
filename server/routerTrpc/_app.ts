@@ -23,9 +23,15 @@ import { taskRouter } from './task';
 import { aiScheduledTaskRouter } from './aiScheduledTask';
 import { mcpServersRouter } from './mcpServers';
 import { fontRouter } from './font';
+import { agentDraftRouter } from './agentDraft';
+import { agentConnectionRouter } from './agentConnection';
+import { agentTaskRouter } from './agentTask';
 export const appRouter = router({
   ai: aiRouter,
   notes: noteRouter,
+  agentDraft: agentDraftRouter,
+  agentConnection: agentConnectionRouter,
+  agentTask: agentTaskRouter,
   tags: tagRouter,
   users: userRouter,
   attachments: attachmentsRouter,

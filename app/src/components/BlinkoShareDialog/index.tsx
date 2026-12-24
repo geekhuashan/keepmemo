@@ -15,7 +15,6 @@ import {
   Avatar,
   AvatarGroup,
   Checkbox,
-  Chip,
 } from "@heroui/react";
 import { today, getLocalTimeZone, parseDate } from "@internationalized/date";
 import dayjs from "@/lib/dayjs";
@@ -419,14 +418,11 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
                       <Avatar
                         key={user.id}
                         src={user.image ?? undefined}
-                        name={user.nickname || user.name}
+                        name={user.nickname || `#${user.id}`}
                       />
                       <div className="ml-3">
-                        <p className="text-sm font-bold">{user.nickname.toUpperCase() || user.name.toUpperCase()}</p>
+                        <p className="text-sm font-bold">{user.nickname || `#${user.id}`}</p>
                       </div>
-                      <Chip variant="bordered" color="warning" className="ml-auto">
-                        {user.role}
-                      </Chip>
                     </div>
                   ))}
                 </div>
@@ -444,7 +440,7 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
                     <Avatar
                       key={user.id}
                       src={user.image ?? undefined}
-                      name={user.nickname || user.name}
+                      name={user.nickname || `#${user.id}`}
                     />
                   ))
                 }

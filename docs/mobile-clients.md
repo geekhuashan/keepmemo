@@ -18,17 +18,20 @@ bun run tauri:android:build
 
 输出 APK 或 AAB 会放在 `app/src-tauri/gen/android/app/build/outputs/` 下。应用标识是 `com.keepmemo.app`，快捷方式和语音小组件使用 `keepmemo://shortcut/...`。
 
-截至 2026 年 12 月 23 日（北京时间），Android release 包已按当前 `main` 提交 `e07fc33f8184dbe0f644276c7ac12fcd5ff22382` 重新构建：
+### 1.8.10 预览包
 
-- APK：`app-universal-release.apk`
-- AAB：`app-universal-release.aab`
-- 应用标识：`com.keepmemo.app`
-- APK SHA-256：`7334769d5d493aaa82416cb0ca0a539b103ee6dec56da1bdc1008c623964a115`
-- AAB SHA-256：`64b2640e72cbab8bf1d83a20f8b38154f2d27733eee4471dae5cbeb4aebe9eff`
-- GitHub Release：[`v0.1.1 Android Preview`](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.1)
-- 直接下载 APK：[`keepmemo-v0.1.1-android.apk`](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.1/keepmemo-v0.1.1-android.apk)
+`com.keepmemo.app` 的版本号为 `1008010`。本次使用 Java 17 和 NDK 28.2 构建 arm64-v8a 的 release 变体，APK 和 AAB 都使用本地 Android Debug 自签名证书。APK 适合在签名一致的旧预览版上覆盖安装，AAB 用于构建交付。
 
-本次构建使用 Java 17、Android SDK 和 NDK 28.2，生成了 arm64 APK 与 AAB。当前没有连接 Android 设备，Android 真机安装、登录、录音、音频上传、转录刷新和跨端同步仍待验收。
+| 文件 | SHA-256 |
+| --- | --- |
+| `app-universal-release.apk` | `f86929a14b4ff032996edcecfc07ee348680e09d5c3bb331fad5890f65ff52f1` |
+| `app-universal-release.aab` | `f53b3cf2220519f365ad4bf0d3303de386eb06dc53e38da5543a99d035a58eac` |
+
+Android 15（API 35）模拟器已验证从 1.8.9 覆盖安装、填写服务地址并登录、查看桌面端写入的记录、手机速记和桌面回读。Agent 助手支持发送所选来源、接收测试客户端的 MCP 回复、确认另存为待办并返回首页。平板布局使用同一模拟器的 948 dp 宽度验收。
+
+### 旧版下载
+
+[Android Preview v0.1.1](https://github.com/geekhuashan/keepmemo/releases/tag/v0.1.1) 对应历史构建 [1.8.9](https://github.com/geekhuashan/keepmemo/commit/e07fc33f8184dbe0f644276c7ac12fcd5ff22382)。[旧版 APK](https://github.com/geekhuashan/keepmemo/releases/download/v0.1.1/keepmemo-v0.1.1-android.apk) 的 SHA-256 为 `7334769d5d493aaa82416cb0ca0a539b103ee6dec56da1bdc1008c623964a115`，AAB 的 SHA-256 为 `64b2640e72cbab8bf1d83a20f8b38154f2d27733eee4471dae5cbeb4aebe9eff`。
 
 ## iOS
 
@@ -42,17 +45,16 @@ bun run tauri:ios:build
 
 设备版本构建需要 Apple signing 环境。模拟器 Debug 构建可以运行 `bun run tauri:ios:simulator`。当前工程最低支持 iOS 15.0，应用标识是 `com.keepmemo.app`。工程声明了麦克风权限、局域网连接说明，并兼容用户自行部署的 HTTP 服务地址。
 
-截至 2026 年 12 月 22 日，iOS 工程已经补齐 UIKit Scene 生命周期配置，兼容当前 Xcode 27.3 和 iOS 27.3 SDK。Xcode 底层构建成功，生成的 Debug `.app` 已安装并启动于 iPhone 17 Simulator 和 iPad Air 11-inch (M2) Simulator。两台模拟器都能显示登录页，移动端表单可见，未出现启动崩溃或白屏。
+1.8.10 已通过 Xcode 27.3 的 arm64 模拟器构建。测试使用 iOS 27.3 的 iPhone 17 和 iPad Air 11-inch (M2)，覆盖登录、横竖屏、速记、Agent 收发与引用、从桌面读回保存结果。构建产物位于 `app/src-tauri/gen/apple/build/arm64-sim/KeepMemo.app`。
 
-当前 `bun run tauri:ios:simulator` 仍会在 Tauri 的归档整理阶段返回 `Directory not empty (os error 66)`。这个错误发生在 Xcode 已经报告 `BUILD SUCCEEDED` 之后，DerivedData 中的 `.app` 仍然可以安装和运行。iOS 真机包还需要 Apple Development Team 和签名配置，已连接的 iPhone 17 真机目前没有安装 KeepMemo，因此真机启动、麦克风权限、局域网访问和上传流程尚未验收。
+如果 Tauri 归档阶段报告 `Directory not empty`，先核对并移走旧版模拟器归档再重试。安装前检查生成的应用标识与版本。本次验收使用模拟器，iPhone、iPad 的设备包需要对应开发团队和签名描述文件。
 
-## 共同验收流程
+## 多端验收
 
-1. 启动自部署 KeepMemo 服务
-2. 在客户端登录页填写服务地址，例如 `http://192.168.1.20:1111`
-3. 完成登录并创建一条文字笔记
-4. 录制一段语音，确认音频附件上传成功
-5. 配置语音模型后确认转录状态从 `processing` 变为 `completed` 或 `failed`
-6. 打开 Agent 页面，测试搜索、读取和确认后追加笔记
+1. 启动自部署服务，确保设备可连接。在客户端填写服务地址，例如 `http://192.168.1.20:1111`。粘贴中文输入法产生的全角标点后，离开地址框时会自动转换。
+2. 用同一测试账号登录。网页写一条记录，在手机查看原文，再从手机新建记录并刷新网页确认。草稿和待同步记录按服务与账号保存。恢复未标明归属的旧版草稿前需核对当前账号。
+3. 断网后新增文字记录，恢复网络后确认服务端仅出现一份。已经上传的数据和本地排队中的新记录应各自保留。
+4. 通过「Agent 助手」选取来源并发送「提取待办」。用已连接的测试客户端领取、读取指定来源并回传草稿。在收件箱确认后，核对新增待办、标签和原文引用。详见[连接和审阅指南](./agent-actions.md)。
+5. 在真机上复验麦克风授权、录音与上传。启用语音模型后，检查转录状态从 `processing` 转为 `completed` 或 `failed`。
 
-没有连接真机时，构建成功只代表包能编译，不能代替麦克风、局域网访问和上传流程的真机验收。
+Android、iPhone 和 iPad 的实体设备安装、真实局域网、麦克风和语音转录仍待实机验收。

@@ -16,12 +16,15 @@ import { useTranslation } from 'react-i18next';
 import { ScrollArea } from '../Common/ScrollArea';
 import AiSetting from '../BlinkoSettings/AiSetting/AiSetting';
 import { useRef } from 'react';
+import { notePreview } from '@/lib/notePreview';
+import { ToastPlugin } from '@/store/module/Toast/Toast';
 
 interface AiInputProps {
   mode?: 'card' | 'inline';
   onSubmit?: (value: string) => void;
   className?: string;
   withoutOutline?: boolean;
+  disabled?: boolean;
 }
 
 const cardIcons = [
@@ -110,58 +113,45 @@ const cardIcons = [
   },
 ];
 
-export const AiInput = observer(({ onSubmit, className, withoutOutline }: AiInputProps) => {
+export const AiInput = observer(({ onSubmit, className, withoutOutline, disabled }: AiInputProps) => {
   const isPc = useMediaQuery('(min-width: 768px)');
   const aiStore = RootStore.Get(AiStore);
-  let mode = aiStore.isChatting ? 'inline' : 'card';
+  const mode = aiStore.isChatting ? 'inline' : 'card';
   const { t } = useTranslation();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   
   const handleSubmit = () => {
+    if (disabled || aiStore.isAnswering || !aiStore.input.trim()) return;
     if (onSubmit) {
       onSubmit(aiStore.input);
     } else {
       aiStore.onInputSubmit();
     }
-    // Blur textarea on mobile to dismiss keyboard
-    if (!isPc) {
-      setTimeout(() => {
-        // Try to blur the active element (textarea) to dismiss keyboard
-        const activeElement = document.activeElement as HTMLElement;
-        if (activeElement && (activeElement.tagName === 'TEXTAREA' || activeElement.tagName === 'INPUT')) {
-          activeElement.blur();
-        }
-        // Also try to blur via ref if available
-        if (textareaRef.current) {
-          textareaRef.current.blur();
-        }
-      }, 100);
-    }
+    if (!isPc) textareaRef.current?.blur();
   };
   
   return (
-    <motion.div
-      className={`w-full p-2 ${withoutOutline ? '' : 'rounded-3xl bg-background'} ${className}`}
-      animate={{
-        width: mode === 'inline' ? (isPc ? '85%' : '100%') : isPc ? '60%' : '100%',
-      }}
-      transition={{ duration: 0.3, ease: 'easeInOut' }}
-    >
+    <div className={`w-full p-2 ${withoutOutline ? '' : 'keepmemo-chat-input'} ${className ?? ''}`}>
+      {!!aiStore.referencesNotes.length && (
+        <div className="flex flex-wrap gap-2 px-2 pt-1 max-h-28 overflow-y-auto">
+          {aiStore.referencesNotes.map(note => (
+            <button key={note.id} type="button" aria-label={t('agent-remove-source', { id: note.id })}
+              className="km-chat-source"
+              onClick={() => { aiStore.referencesNotes = aiStore.referencesNotes.filter(item => item.id !== note.id); }}>
+              <span className="truncate">{notePreview(note.content ?? '') || t('no-content')}</span>
+              <Icon icon="tabler:x" width={15} height={15} />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="relative flex items-end gap-2">
         <Textarea
           className={`mt-4 mb-10`}
           data-focus-visible="false"
-          autoFocus
+          autoFocus={isPc}
           value={aiStore.input}
-          ref={(el) => {
-            // Store reference to the underlying textarea element
-            if (el) {
-              const textareaElement = el.querySelector('textarea') as HTMLTextAreaElement;
-              if (textareaElement) {
-                textareaRef.current = textareaElement;
-              }
-            }
-          }}
+          ref={textareaRef}
+          aria-label={t('search-blinko-content-or-help-create')}
           onKeyDown={(e) => {
             // Handle Enter key press to submit input, but ignore if user is composing text (e.g. using IME)
             const isComposing = Boolean(e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing));
@@ -177,28 +167,33 @@ export const AiInput = observer(({ onSubmit, className, withoutOutline }: AiInpu
             label: '!bg-transparent border-none',
             inputWrapper: '!bg-transparent border-none !shadow-none',
           }}
-          rows={mode == 'inline' ? 1 : 20}
-          maxRows={40}
+          minRows={mode === 'inline' ? 1 : 3}
+          maxRows={isPc ? 10 : 5}
           placeholder={t('search-blinko-content-or-help-create')}
         />
         <div className="absolute bottom-3 right-0 w-full px-2 gap-1 flex justify-center items-center !transition-all">
           <>
             {cardIcons.map(
-              (icon, index) =>
+              (icon) =>
                 !icon.isHidden?.() && (
-                  <IconButton onClick={icon.onClick} tooltip={icon.tooltip} icon={icon.icon} size={icon.size} containerSize={icon.containerSize} classNames={icon.classNames?.()} />
+                  <IconButton key={icon.tooltip} onClick={icon.onClick} tooltip={icon.tooltip} icon={icon.icon} size={icon.size} containerSize={icon.containerSize} classNames={icon.classNames?.()} />
                 ),
             )}
           </>
 
           <BlinkoSelectNote
             onSelect={(item) => {
-              if (aiStore.referencesNotes?.includes(item.id)) return;
+              if (!item.id || aiStore.selectedSourceIds.includes(item.id)) return;
+              if (aiStore.referencesNotes.length >= 8) {
+                RootStore.Get(ToastPlugin).error(t('agent-limit'));
+                return;
+              }
               aiStore.referencesNotes.push(item);
-              aiStore.input = aiStore.input += `${item.content}`;
+              // Restore focus after the popover restores focus to its trigger.
+              requestAnimationFrame(() => textareaRef.current?.focus());
             }}
             iconButton={<IconButton tooltip={'@'} icon="hugeicons:at" size={20} containerSize={30} />}
-            blackList={aiStore.referencesNotes.map((i) => i.id ?? 0)}
+            blackList={aiStore.selectedSourceIds}
           />
 
           <div className="ml-auto"></div>
@@ -239,18 +234,11 @@ export const AiInput = observer(({ onSubmit, className, withoutOutline }: AiInpu
 
           <div className="text-ignore opacity-50 w-[2px] h-[20px] bg-desc rounded-full"></div>
 
-          <div
-            className={`ml-2 bg-primary rounded-full p-1 group  ${aiStore.input.trim() == '' && !aiStore.isAnswering ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-            onClick={() => {
-              if (aiStore.isAnswering) {
-                return aiStore.abortAiChat();
-              }
-              if (aiStore.input.trim() == '') {
-                return;
-              } else {
-                handleSubmit();
-              }
-            }}
+          <button type="button"
+            disabled={!aiStore.isAnswering && (disabled || !aiStore.input.trim())}
+            aria-label={t(aiStore.isAnswering ? 'agent-stop' : 'chat-send')}
+            className="keepmemo-chat-send bg-primary rounded-full p-1 group disabled:opacity-45"
+            onClick={() => aiStore.isAnswering ? aiStore.abortAiChat() : handleSubmit()}
           >
             {aiStore.isAnswering ? (
               <motion.div
@@ -266,9 +254,9 @@ export const AiInput = observer(({ onSubmit, className, withoutOutline }: AiInpu
             ) : (
               <Icon icon="uil:arrow-up" width="24" height="24" className="text-primary-foreground group-hover:translate-y-[-1px] !transition-all" />
             )}
-          </div>
+          </button>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 });

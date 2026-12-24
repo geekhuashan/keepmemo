@@ -6,6 +6,7 @@ export type OnSendContentType = {
   files: (FileType & { uploadPath: string })[]
   noteType: NoteType;
   references: number[]
+  referenceBaselineIds?: number[];
   metadata?: any;
 }
 

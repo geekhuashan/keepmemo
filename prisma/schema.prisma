@@ -37,6 +37,10 @@ model accounts {
   conversations conversation[]
   sharedNotes   noteInternalShare[]
   aiScheduledTasks aiScheduledTask[]
+  agentDrafts   agentDraft[]
+  agentNoteSaves agentNoteSave[]
+  agentConnections agentConnection[]
+  agentTasks    agentTask[]
 }
 
 model attachments {
@@ -97,6 +101,8 @@ model notes {
   histories         noteHistory[]
   internalShares    noteInternalShare[]
   transcriptions    noteTranscription[]
+  agentDraft        agentDraft?
+  agentNoteSave     agentNoteSave?
 }
 
 model comments {
@@ -284,6 +290,53 @@ model noteInternalShare {
   @@index([accountId])
 }
 
+enum AgentDraftType {
+  note
+  todo
+}
+
+enum AgentDraftStatus {
+  pending
+  accepted
+  dismissed
+}
+
+model agentDraft {
+  id        Int              @id @default(autoincrement())
+  accountId Int
+  // Snapshot the submitter so revoking a connection preserves draft provenance.
+  originId  Int              @default(0)
+  agentName String?          @db.VarChar(64)
+  requestId String           @db.VarChar(128)
+  content   String           @db.Text
+  type      AgentDraftType   @default(note)
+  sourceIds Int[]            @default([])
+  status    AgentDraftStatus @default(pending)
+  noteId    Int?             @unique
+  taskId    Int?             @unique
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  note    notes?   @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  task    agentTask? @relation("AgentReply", fields: [taskId], references: [id], onDelete: SetNull)
+  followUps agentTask[] @relation("AgentFollowUp")
+
+  @@unique([accountId, originId, requestId])
+  @@index([accountId, status, createdAt, id])
+}
+
+model agentNoteSave {
+  accountId   Int
+  requestId   String @db.VarChar(128)
+  payloadHash String @db.Char(64)
+  noteId      Int?   @unique
+
+  account accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  note    notes?   @relation(fields: [noteId], references: [id], onDelete: SetNull)
+
+  @@id([accountId, requestId])
+}
+
 model session {
   id        String   @id
   sid       String   @unique
@@ -372,4 +425,45 @@ model fonts {
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   @@unique([name])
+}
+
+model agentConnection {
+  id        Int      @id @default(autoincrement())
+  accountId Int
+  account   accounts @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(64)
+  tokenHash String   @unique @db.Char(64)
+  taskOnly  Boolean  @default(true)
+  lastUsedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  tasks     agentTask[]
+
+  @@index([accountId])
+}
+
+model agentTask {
+  id                 Int            @id @default(autoincrement())
+  accountId          Int
+  connectionId       Int?
+  agentName          String         @db.VarChar(64)
+  requestId          String         @db.VarChar(128)
+  instruction        String         @db.Text
+  type               AgentDraftType
+  sourceIds          Int[]
+  includeTranscripts Boolean
+  previousDraftId    Int?
+  firstReadAt        DateTime?      @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  closedAt           DateTime?      @db.Timestamptz(6)
+
+  account    accounts         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // Revocation clears the assignment. Only tasks with a connection can be waiting.
+  connection agentConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  draft      agentDraft?      @relation("AgentReply")
+  previousDraft agentDraft?   @relation("AgentFollowUp", fields: [previousDraftId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, requestId])
+  @@index([previousDraftId])
+  @@index([accountId, closedAt, createdAt, id])
+  @@index([connectionId, closedAt, createdAt, id])
 }

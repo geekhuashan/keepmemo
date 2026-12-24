@@ -127,6 +127,7 @@ export const ZConfigSchema = z.object({
   isAutoArchived: z.boolean().optional(),
   autoArchivedDays: z.number().nullable().optional(),
   mainModelId: z.number().nullable().optional(),
+  hasMainModel: z.boolean().optional(),
   embeddingModelId: z.number().nullable().optional(),
   voiceModelId: z.number().nullable().optional(),
   rerankModelId: z.number().nullable().optional(),

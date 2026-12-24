@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from 'path';
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -22,64 +23,8 @@ export default defineConfig({
         },
         // Auto update service worker when new version is available
         registerType: 'autoUpdate',
-        includeAssets: ['icons/Square*.png'],
-        manifest: {
-          name: 'KeepMemo',
-          short_name: 'KeepMemo',
-          icons: [
-            {
-              src: '/icons/Square30x30Logo.png',
-              sizes: '30x30',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square44x44Logo.png',
-              sizes: '44x44',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square71x71Logo.png',
-              sizes: '71x71',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square89x89Logo.png',
-              sizes: '89x89',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square107x107Logo.png',
-              sizes: '107x107',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square142x142Logo.png',
-              sizes: '142x142',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square150x150Logo.png',
-              sizes: '150x150',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square284x284Logo.png',
-              sizes: '284x284',
-              type: 'image/png'
-            },
-            {
-              src: '/icons/Square310x310Logo.png',
-              sizes: '310x310',
-              type: 'image/png',
-              purpose: 'any maskable'
-            }
-          ],
-          theme_color: '#FFFFFF',
-          background_color: '#FFFFFF',
-          start_url: '/',
-          display: 'standalone',
-          orientation: 'portrait'
-        },
+        includeAssets: ['icons/Square*.png', 'logo.png', 'logo.svg', 'favicon.svg'],
+        manifest: JSON.parse(readFileSync(path.resolve(__dirname, 'public/manifest.json'), 'utf8')),
         workbox: {
           // Maximum file size to cache (10MB)
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,

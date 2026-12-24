@@ -2,7 +2,7 @@ import { type Tag } from '@shared/lib/types';
 import { _ } from './lodash';
 import i18n from './i18n';
 import { FileType } from '@/components/Common/Editor/type';
-import dayjs from 'dayjs';
+import dayjs from './dayjs';
 import { GlobalConfig } from '@shared/lib/types';
 import { RootStore } from '@/store';
 import { BlinkoStore } from '@/store/blinkoStore';
@@ -301,9 +301,12 @@ export const formatTime = (
 ) => {
   if (!time) return '';
   const date = dayjs(time);
-  return config?.timeFormat === 'relative'
-    ? date.fromNow()
-    : date.format(config?.timeFormat ?? 'YYYY-MM-DD HH:mm:ss');
+  if (config.timeFormat === 'relative') return date.fromNow();
+  if (config.timeFormat) return date.format(config.timeFormat);
+  const now = dayjs();
+  if (date.isSame(now, 'day')) return i18n.t('today') + ' ' + date.format('HH:mm');
+  if (date.isSame(now.subtract(1, 'day'), 'day')) return i18n.t('yesterday') + ' ' + date.format('HH:mm');
+  return date.format(date.isSame(now, 'year') ? 'MM-DD HH:mm' : 'YYYY-MM-DD HH:mm');
 };
 
 export const getDisplayTime = (

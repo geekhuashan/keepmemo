@@ -1,10 +1,15 @@
+import { Icon } from '@/components/Common/Iconify/icons';
 import { BlinkoStore } from '@/store/blinkoStore';
+import { hasLegacyDrafts, recoverLegacyDrafts } from '@/store/localNoteDrafts';
+import { UserStore } from '@/store/user';
+import { ToastPlugin } from '@/store/module/Toast/Toast';
+import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { observer } from 'mobx-react-lite';
 import Masonry from 'react-masonry-css';
 import { useTranslation } from 'react-i18next';
 import { RootStore } from '@/store';
 import { BlinkoEditor } from '@/components/BlinkoEditor';
-import { ScrollArea } from '@/components/Common/ScrollArea';
+import { ScrollArea, type ScrollAreaHandles } from '@/components/Common/ScrollArea';
 import { BlinkoCard } from '@/components/BlinkoCard';
 import { useMediaQuery } from 'usehooks-ts';
 import { BlinkoAddButton } from '@/components/BlinkoAddButton';
@@ -12,8 +17,6 @@ import { LoadingAndEmpty } from '@/components/Common/LoadingAndEmpty';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import dayjs from '@/lib/dayjs';
-import { NoteType } from '@shared/lib/types';
-import { Icon } from '@/components/Common/Iconify/icons';
 import { DndContext, closestCenter, DragOverlay } from '@dnd-kit/core';
 import { useDragCard, DraggableBlinkoCard } from '@/hooks/useDragCard';
 
@@ -26,38 +29,31 @@ const Home = observer(() => {
   const { t } = useTranslation();
   const isPc = useMediaQuery('(min-width: 768px)')
   const blinko = RootStore.Get(BlinkoStore)
-  blinko.use()
+  const [legacyDrafts] = useState(hasLegacyDrafts);
+  const recover = () => {
+    const account = RootStore.Get(UserStore).name;
+    if (!window.confirm(t('recover-legacy-confirm', { account, server: getBlinkoEndpoint('/') }))) return;
+    try {
+      if (recoverLegacyDrafts(blinko.draftScope)) return window.location.reload();
+      RootStore.Get(ToastPlugin).error(t('recover-legacy-busy'));
+    } catch {
+      RootStore.Get(ToastPlugin).error(t('operation-failed'));
+    }
+  };
   blinko.useQuery();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const isTodoView = searchParams.get('path') === 'todo';
-  const isNotesView = searchParams.get('path') === 'notes';
-  const isArchivedView = searchParams.get('path') === 'archived';
-  const isTrashView = searchParams.get('path') === 'trash';
-  const isAllView = searchParams.get('path') === 'all';
+  const path = searchParams.get('path');
+  const showEditor = path !== 'archived' && path !== 'trash';
+  const currentListState = blinko.listForPath(path);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [insertPosition, setInsertPosition] = useState<number | null>(null);
   const [isDragForbidden, setIsDragForbidden] = useState<boolean>(false);
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
-
-  const currentListState = useMemo(() => {
-    if (isNotesView) {
-      return blinko.noteOnlyList;
-    } else if (isTodoView) {
-      return blinko.todoList;
-    } else if (isArchivedView) {
-      return blinko.archivedList;
-    } else if (isTrashView) {
-      return blinko.trashList;
-    } else if (isAllView) {
-      return blinko.noteList;
-    } else {
-      return blinko.blinkoList;
-    }
-  }, [isNotesView, isTodoView, isArchivedView, isTrashView, isAllView, blinko]);
+  const scrollAreaRef = useRef<ScrollAreaHandles>(null);
 
   // Use drag card hook only for non-todo views
-  const { localNotes, sensors, setLocalNotes, handleDragStart, handleDragEnd, handleDragOver } = useDragCard({
+  const { localNotes, sensors, handleDragStart, handleDragEnd, handleDragOver } = useDragCard({
     notes: isTodoView ? undefined : currentListState.value,
     activeId,
     setActiveId,
@@ -66,16 +62,6 @@ const Home = observer(() => {
     isDragForbidden,
     setIsDragForbidden
   });
-
-  const store = RootStore.Local(() => ({
-    editorHeight: 30,
-    get showEditor() {
-      return !blinko.noteListFilterConfig.isArchived && !blinko.noteListFilterConfig.isRecycle
-    },
-    get showLoadAll() {
-      return currentListState.isLoadAll
-    }
-  }))
 
   const todosByDate = useMemo(() => {
     if (!isTodoView || !currentListState.value) return {} as Record<string, TodoGroup>;
@@ -112,51 +98,42 @@ const Home = observer(() => {
   // Restore scroll position when returning from editor
   useEffect(() => {
     const savedPosition = sessionStorage.getItem('restore-scroll-position');
-    if (savedPosition && scrollAreaRef.current) {
-      const position = Number(savedPosition);
-      setTimeout(() => {
-        if (scrollAreaRef.current) {
-          scrollAreaRef.current.scrollTop = position;
-        }
-        // Clear the saved position after restoring
+    if (savedPosition) {
+      const timer = window.setTimeout(() => {
+        scrollAreaRef.current?.scrollTo(Number(savedPosition));
         sessionStorage.removeItem('restore-scroll-position');
       }, 100);
+      return () => window.clearTimeout(timer);
     }
-  }, [location.key]);
+    scrollAreaRef.current?.scrollTo(0);
+  }, [location.search]);
 
   return (
-    <div
-      style={{
-        maxWidth: blinko.config.value?.maxHomePageWidth ? `${blinko.config.value?.maxHomePageWidth}px` : '100%'
-      }}
-      className={`pt-1 md:p-0 relative h-full flex flex-col-reverse md:flex-col mx-auto w-full keepmemo-flomo-home`}>
-
-      {store.showEditor && isPc && !blinko.config.value?.hidePcEditor && <div className='px-2 md:px-6 keepmemo-composer-shell' >
-        <BlinkoEditor mode='create' key='create-key' onHeightChange={height => {
-          if (!isPc) return
-          store.editorHeight = height
-        }} />
-      </div>}
-      {(!isPc || blinko.config.value?.hidePcEditor) && <BlinkoAddButton />}
+    <div className="keepmemo-flomo-home">
+      {legacyDrafts && blinko.draftScope && (
+        <button type="button" className="text-primary text-sm py-2" onClick={recover}>
+          {t('recover-legacy')}
+        </button>
+      )}
+      {showEditor && (isPc && !blinko.config.value?.hidePcEditor ? (
+        <div className="keepmemo-composer-shell">
+          <BlinkoEditor mode="create" />
+        </div>
+      ) : (isPc || blinko.config.value?.isHiddenMobileBar) && <BlinkoAddButton />)}
 
       <LoadingAndEmpty
-        isLoading={currentListState.isLoading}
+        isLoading={currentListState.isLoading && !currentListState.value?.length}
         isEmpty={currentListState.isEmpty}
+        emptyMessage={location.search && location.search !== '?path=all' ? t('no-matching-notes') : t('capture-empty')}
       />
 
       {
         !currentListState.isEmpty &&
         <ScrollArea
           ref={scrollAreaRef}
-          fixMobileTopBar
-          onRefresh={async () => {
-            await currentListState.resetAndCall({})
-          }}
-          onBottom={() => {
-            blinko.onBottom();
-          }}
-          style={{ height: store.showEditor ? `calc(100% - ${(isPc ? (!store.showEditor ? store.editorHeight : 10) : 0)}px)` : '100%' }}
-          className={`px-2 mt-0 md:${blinko.config.value?.hidePcEditor ? 'mt-0' : 'mt-4'} md:px-6 w-full max-w-[920px] mx-auto h-full !transition-all scroll-area keepmemo-flomo-feed`}>
+          onRefresh={async () => { blinko.updateTicker++; }}
+          onBottom={() => currentListState.callNextPage({})}
+          className="keepmemo-flomo-feed">
 
           {isTodoView ? (
             <div className="timeline-view relative">
@@ -200,7 +177,7 @@ const Home = observer(() => {
                   className="card-masonry-grid keepmemo-note-list"
                   columnClassName="card-masonry-grid_column">
                   {
-                    localNotes?.map((i, index) => {
+                    localNotes?.map(i => {
                       const showInsertLine = insertPosition === i.id && activeId !== i.id;
                       return (
                         <DraggableBlinkoCard
@@ -227,7 +204,7 @@ const Home = observer(() => {
             </>
           )}
 
-          {store.showLoadAll && <div className='select-none w-full text-center text-sm font-bold text-ignore my-4'>{t('all-notes-have-been-loaded', { items: currentListState.value?.length })}</div>}
+          {currentListState.isLoadAll && <div className="keepmemo-feed-end">{t('all-notes-have-been-loaded', { items: currentListState.value?.length })}</div>}
         </ScrollArea>
       }
     </div>

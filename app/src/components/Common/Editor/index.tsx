@@ -39,7 +39,7 @@ type IProps = {
   content: string,
   onChange?: (content: string) => void,
   onHeightChange?: () => void,
-  onSend: (args: OnSendContentType) => Promise<any>,
+  onSend: (args: OnSendContentType) => Promise<void | boolean>,
   isSendLoading?: boolean,
   bottomSlot?: ReactElement<any, any>,
   originFiles?: Attachment[],
@@ -58,6 +58,8 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
   const blinko = RootStore.Get(BlinkoStore)
   const { t } = useTranslation()
   const [openPopover, setOpenPopover] = useState<string | null>(null);
+  const [moreTools, setMoreTools] = useState(false);
+  const compact = !hiddenToolbar && !showTopToolbar && (mode === 'create' || !isPc);
 
   useEffect(() => {
     const handleClosePopover = (name: string) => {
@@ -76,23 +78,29 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
     if (!hiddenToolbar) {
       return (
         <>
-          <NoteTypeButton
+          {(!compact || isPc) && <NoteTypeButton
             noteType={store.noteType}
             setNoteType={(noteType) => {
               store.noteType = noteType
             }}
-          />
+          />}
           <HashtagButton store={store} content={content} />
-          <ReferenceButton store={store} />
-          <ResourceReferenceButton store={store} />
-          {blinko.config.value?.mainModelId && (
-            <AIWriteButton />
-          )}
           <UploadButtons
             getInputProps={getInputProps}
             open={open}
             onFileUpload={store.uploadFiles}
           />
+          {compact && <IconButton icon={moreTools ? 'tabler:x' : 'ri:more-fill'}
+            tooltip={moreTools ? t('close') : t('more')} onClick={() => setMoreTools(value => !value)} />}
+          {(!compact || moreTools) && (
+            <div className={compact ? 'keepmemo-extra-tools' : 'flex gap-1 items-center'}>
+              {compact && !isPc && <NoteTypeButton noteType={store.noteType} setNoteType={type => { store.noteType = type; }} />}
+              <ReferenceButton store={store} />
+              <ResourceReferenceButton store={store} />
+              {blinko.config.value?.mainModelId && <AIWriteButton />}
+              {compact && <ViewModeButton viewMode={store.viewMode} />}
+            </div>
+          )}
           {pluginApi.customToolbarIcons
             .map((item) => (
               item.content ? (
@@ -129,7 +137,7 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
     <div className='flex items-center gap-1 ml-auto'>
       {store.showIsEditText && <div className="text-red-500 text-xs mr-2">{t('edited')}</div>}
       {isPc && !showTopToolbar && <FullScreenButton isFullscreen={store.isFullscreen} onClick={handleFullScreenToggle} />}
-      <ViewModeButton viewMode={store.viewMode} />
+      {!compact && <ViewModeButton viewMode={store.viewMode} />}
       <SendButton store={store} isSendLoading={isSendLoading} />
     </div>
   );
@@ -228,11 +236,7 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
 
         <div ref={cardRef}
           className={`overflow-visible relative ${showTopToolbar ? 'flex-1 flex flex-col min-h-0' : ''}`}
-          onKeyDown={e => {
-            onHeightChange?.()
-            if (isPc) return
-            store.adjustMobileEditorHeight()
-          }}>
+          onKeyDown={() => onHeightChange?.()}>
 
             <div id={`vditor-${mode}`} className={`vditor ${showTopToolbar ? 'flex-1 overflow-hidden flex flex-col fullscreen-editor' : ''}`} />
           {store.files.length > 0 && (
@@ -243,6 +247,18 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
 
           <div className='w-full mb-2 reference-container'>
             <ReferenceRender store={store} />
+            {store.unresolvedReferenceIds.length > 0 && (
+              <div className='flex flex-wrap gap-2'>
+                {store.unresolvedReferenceIds.map(id => (
+                  <span key={id} className='blinko-tag flex items-center gap-1'>
+                    {t('reference')} #{id}
+                    <button type='button' aria-label={`${t('remove')} #${id}`} onClick={() => store.deleteReference(id)}>
+                      {t('remove')}
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Editor Footer Slots */}

@@ -57,7 +57,7 @@ const HomeRedirect = () => {
       const defaultHomePage = blinko.config.value?.defaultHomePage;
       const currentPath = searchParams.get('path');
       const isDirectNavigation = location.key === 'default';
-      if (currentPath || !defaultHomePage || defaultHomePage === 'blinko' || !isDirectNavigation) {
+      if (currentPath || !defaultHomePage || defaultHomePage === 'all' || !isDirectNavigation) {
         setLoading(false);
         return;
       }
@@ -93,7 +93,6 @@ const ProtectedRoute = ({ children }) => {
       );
       if (!userStore.isLogin && !isPublicRoute) {
         const tokenData = await getTokenData();
-        console.log('tokenData', tokenData);
 
         if (!tokenData?.user?.id) {
           console.log('No valid token, redirecting to login page');

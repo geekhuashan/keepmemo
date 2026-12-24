@@ -1,224 +1,93 @@
 import { Icon } from '@/components/Common/Iconify/icons';
-import { Tooltip } from '@heroui/react';
-import { Copy } from "../Common/Copy";
-import { LeftCickMenu, ShowEditTimeModel } from "../BlinkoRightClickMenu";
+import { Copy } from '../Common/Copy';
+import { LeftCickMenu, ShowEditTimeModel } from '../BlinkoRightClickMenu';
 import { BlinkoStore } from '@/store/blinkoStore';
-import { Note, NoteType } from '@shared/lib/types';
+import { UserStore } from '@/store/user';
+import { NoteType } from '@shared/lib/types';
+import type { BlinkoItem } from '.';
 import { RootStore } from '@/store';
 import dayjs from '@/lib/dayjs';
+import { getDisplayTime } from '@/lib/helper';
 import { useTranslation } from 'react-i18next';
 import { _ } from '@/lib/lodash';
-import { useIsIOS } from '@/lib/hooks';
-import { DialogStore } from '@/store/module/Dialog';
-import { BlinkoShareDialog } from '../BlinkoShareDialog';
+import { useAgent } from '@/components/Agent/context';
 import { observer } from 'mobx-react-lite';
 import { AvatarAccount, CommentButton, UserAvatar } from './commentButton';
 import { HistoryButton } from '../BlinkoNoteHistory/HistoryButton';
-import { api } from '@/lib/trpc';
-import { PromiseCall } from '@/store/standard/PromiseState';
+import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
+import { useMediaQuery } from 'usehooks-ts';
 
 interface CardHeaderProps {
-  blinkoItem: Note;
+  blinkoItem: BlinkoItem;
   blinko: BlinkoStore;
   isShareMode: boolean;
   isExpanded?: boolean;
   account?: AvatarAccount;
 }
 
-export const CardHeader = observer(({ blinkoItem, blinko, isShareMode, isExpanded, account }: CardHeaderProps) => {
+export const CardHeader = observer(({ blinkoItem: note, blinko, isShareMode, isExpanded, account }: CardHeaderProps) => {
   const { t } = useTranslation();
-  const iconSize = isExpanded ? '20' : '16';
-  const isIOSDevice = useIsIOS();
-
-  const handleTodoToggle = async (e) => {
-    e.stopPropagation();
-
-    try {
-      if (blinkoItem.isArchived) {
-        await blinko.upsertNote.call({
-          id: blinkoItem.id,
-          isArchived: false
-        });
-        blinko.updateTicker++
-      } else {
-        await blinko.upsertNote.call({
-          id: blinkoItem.id,
-          isArchived: true
-        });
-        blinko.updateTicker++
-      }
-    } catch (error) {
-      console.error('Error toggling TODO status:', error);
-    }
-  };
+  const agent = useAgent();
+  const isPc = useMediaQuery('(min-width: 768px)');
+  const ownsNote = Number(RootStore.Get(UserStore).id) === note.accountId;
+  const date = dayjs(blinko.config.value?.isOrderByCreateTime ? note.createdAt : note.updatedAt);
+  const displayDate = getDisplayTime(note.createdAt, note.updatedAt);
+  const select = () => { blinko.curSelectedNote = _.cloneDeep(note); };
+  const editable = !isShareMode && !blinko.isMultiSelectMode;
 
   return (
-    <div className={`flex items-center select-none keepmemo-card-header ${isExpanded ? 'mb-4' : 'mb-1'}`}>
-      <div className={`flex items-center w-full gap-1 ${isExpanded ? 'text-base' : 'text-xs'}`}>
-        {blinkoItem.isShare && !isShareMode && (
-          <Tooltip content={t('shared')} delay={1000}>
-            <div className="flex items-center gap-2">
-              <Icon
-                className="cursor-pointer "
-                icon="prime:eye"
-                width={iconSize}
-                height={iconSize}
-              />
-            </div>
-          </Tooltip>
+    <div className="keepmemo-card-header select-none" onDoubleClick={event => event.stopPropagation()}>
+      <div className={`flex items-center w-full gap-1 ${isExpanded ? 'text-sm' : 'text-xs'}`}>
+        {isShareMode && account && <UserAvatar account={account} blinkoItem={note} />}
+        {note.isShare && !isShareMode && <span title={t('shared')}><Icon icon="prime:eye" width={16} /></span>}
+        {note.isInternalShared && <span title={t('internal-shared')}><Icon icon="prime:users" width={16} /></span>}
+        {note.type === NoteType.TODO && editable && (
+          <button type="button" className="keepmemo-todo-toggle" aria-label={note.isArchived ? t('restore') : t('complete')}
+            onClick={event => {
+              event.stopPropagation();
+              blinko.upsertNote.call({ id: note.id, isArchived: !note.isArchived });
+            }}>
+            <Icon icon={note.isArchived ? 'solar:refresh-circle-bold' : 'mdi:circle-outline'} width={17} height={17} />
+          </button>
         )}
-
-        {blinkoItem.isInternalShared && (
-          <Tooltip content={t('internal-shared')} delay={1000}>
-            <div className="flex items-center gap-2">
-              <Icon
-                className="cursor-pointer "
-                icon="prime:users"
-                width={iconSize}
-                height={iconSize}
-              />
-            </div>
-          </Tooltip>
-        )}
-
-        {isShareMode && account && (
-          <UserAvatar account={account} blinkoItem={blinkoItem} />
-        )}
-
-        {blinkoItem.type === NoteType.TODO && (
-          <Tooltip content={blinkoItem.isArchived ? t('restore') : t('complete')} delay={1000}>
-            <div
-              className="flex items-center cursor-pointer"
-              onClick={handleTodoToggle}
-            >
-              <Icon
-                icon={blinkoItem.isArchived ? "solar:refresh-circle-bold" : "mdi:circle-outline"}
-                className={`${blinkoItem.isArchived ? 'text-blue-500' : 'text-green-500'} hover:opacity-80`}
-                width="16"
-                height="16"
-              />
-            </div>
-          </Tooltip>
-        )}
-
-        <Tooltip content={t('edit-time')} delay={1000}>
-          <div 
-            className={`${isExpanded ? 'text-sm' : 'text-xs'} text-desc cursor-pointer transition-colors`}
-            onClick={(e) => {
-              e.stopPropagation();
-              blinko.curSelectedNote = _.cloneDeep(blinkoItem);
-              ShowEditTimeModel();
-            }}
-          >
-            {blinko.config.value?.timeFormat == 'relative'
-              ? dayjs(blinko.config.value?.isOrderByCreateTime ? blinkoItem.createdAt : blinkoItem.updatedAt).fromNow()
-              : dayjs(blinko.config.value?.isOrderByCreateTime ? blinkoItem.createdAt : blinkoItem.updatedAt).format(blinko.config.value?.timeFormat ?? 'YYYY-MM-DD HH:mm:ss')
-            }
+        <time dateTime={date.isValid() ? date.toISOString() : undefined} title={date.format('YYYY-MM-DD HH:mm:ss')}
+          className={editable ? 'cursor-pointer' : ''}
+          onClick={event => {
+            if (!editable) return;
+            event.stopPropagation();
+            select();
+            ShowEditTimeModel();
+          }}>{displayDate}</time>
+        {!isShareMode && note.metadata?.agentSource && <span className="keepmemo-origin">
+          {note.metadata.agentName || 'Agent'}
+        </span>}
+        {note.isTop && <Icon className="ml-1 text-primary" icon="solar:bookmark-bold" width={15} height={15} />}
+        {!blinko.isMultiSelectMode && (
+          <div className="keepmemo-card-quick">
+            <Copy size={16} className="opacity-0 group-hover/card:opacity-100"
+              content={[note.content, ...(note.attachments || []).map(file => getBlinkoEndpoint(file.path))].join('\n')} />
+            <CommentButton blinkoItem={note} />
+            {editable && !!note._count?.histories && <HistoryButton noteId={note.id!}
+              className="opacity-0 group-hover/card:opacity-100 cursor-pointer hover:text-primary" />}
+            {isShareMode && (
+              <a href={getBlinkoEndpoint('/api/rss/' + note.accountId + '/atom?row=20')} target="_blank" rel="noreferrer" title="RSS">
+                <Icon icon="mingcute:rss-2-fill" width={16} height={16} />
+              </a>
+            )}
           </div>
-        </Tooltip>
-
-        <Copy
-          size={16}
-          className={`ml-auto ${isIOSDevice
-            ? 'opacity-100'
-            : 'opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 translate-x-1'
-            }`}
-          content={blinkoItem.content + `\n${blinkoItem.attachments?.map(i => window.location.origin + i.path).join('\n')}`}
-        />
-
-        <CommentButton blinkoItem={blinkoItem} />
-
-        {isShareMode && (
-          <Tooltip content="RSS" delay={1000}>
-            <div className="flex items-center gap-2">
-              <Icon onClick={e => {
-                window.open(window.location.origin + `/api/rss/${blinkoItem.accountId}/atom?row=20`)
-              }} icon="mingcute:rss-2-fill" className='opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 ml-2 cursor-pointer hover:text-primary' width="16" height="16" />
-            </div>
-          </Tooltip>
         )}
-
-        {!isShareMode && (
-          <ShareButton blinkoItem={blinkoItem} isIOSDevice={isIOSDevice} />
+        {isPc && editable && ownsNote && !!note.id && !note.isRecycle && !note.isOffline && (
+          <button type="button" className="keepmemo-icon keepmemo-agent-button" title={t('agent-hand-off')}
+            aria-label={t('agent-hand-off')} onClick={event => {
+              event.stopPropagation();
+              agent.open('organize', [note.id!]);
+            }}>
+            <Icon icon="tabler:stars" width={17} height={17} />
+          </button>
         )}
-
-        {/* History button for viewing note versions */}
-        {!isShareMode && !!blinkoItem._count?.histories && blinkoItem._count?.histories > 0 && (
-          <HistoryButton
-            noteId={blinkoItem.id!}
-            className={'opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 ml-2 cursor-pointer hover:text-primary text-desc mt-[1px]'}
-          />
-        )}
-
-        {/* Trash/Recycle bin button */}
-        {!isShareMode && (
-          <Tooltip content={t('trash')} delay={1000}>
-            <Icon
-              icon="mingcute:delete-2-line"
-              width={iconSize}
-              height={iconSize}
-              className={`opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 ml-2 cursor-pointer hover:text-red-500 text-desc ${blinkoItem.isRecycle ? 'text-red-500 opacity-100' : ''}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                PromiseCall(api.notes.trashMany.mutate({ ids: [blinkoItem.id!] })).then(() => {
-                  blinko.updateTicker++;
-                });
-              }}
-            />
-          </Tooltip>
-        )}
-
-        {blinkoItem.isTop && (
-          <Icon
-            className={isIOSDevice ? 'ml-[10px] text-[#EFC646]' : "ml-auto group-hover/card:ml-2 text-[#EFC646]"}
-            icon="solar:bookmark-bold"
-            width={iconSize}
-            height={iconSize}
-          />
-        )}
-
-        {!isShareMode && (
-          <LeftCickMenu
-            className={isIOSDevice ? 'ml-[10px]' : (blinkoItem.isTop ? "ml-[10px]" : 'ml-auto group-hover/card:ml-2')}
-            onTrigger={() => { blinko.curSelectedNote = _.cloneDeep(blinkoItem) }}
-          />
-        )}
+        {editable && <LeftCickMenu className="keepmemo-icon keepmemo-more" onTrigger={select}
+          agentNoteId={ownsNote && !note.isRecycle && !note.isOffline ? note.id : undefined} />}
       </div>
     </div>
   );
 });
-
-const ShareButton = observer(({ blinkoItem, isIOSDevice }: { blinkoItem: Note, isIOSDevice: boolean }) => {
-  const { t } = useTranslation()
-  const blinko = RootStore.Get(BlinkoStore);
-  return (
-    <Tooltip content={t('share')} delay={1000}>
-      <div className="flex items-center gap-2">
-        <Icon
-          icon="tabler:share-2"
-          width="16"
-          height="16"
-          className={`cursor-pointer text-desc ml-2 ${isIOSDevice
-            ? 'opacity-100'
-            : 'opacity-0 group-hover/card:opacity-100 group-hover/card:translate-x-0 translate-x-1'
-            }`}
-          onClick={async (e) => {
-            e.stopPropagation()
-            blinko.curSelectedNote = _.cloneDeep(blinkoItem)
-            RootStore.Get(DialogStore).setData({
-              isOpen: true,
-              size: 'md',
-              title: t('share'),
-              content: <BlinkoShareDialog defaultSettings={{
-                shareUrl: blinkoItem.shareEncryptedUrl ? window.location.origin + '/share/' + blinkoItem.shareEncryptedUrl : undefined,
-                expiryDate: blinkoItem.shareExpiryDate ?? undefined,
-                password: blinkoItem.sharePassword ?? '',
-                isShare: blinkoItem.isShare
-              }} />
-            })
-          }}
-        />
-      </div>
-    </Tooltip>
-  );
-})

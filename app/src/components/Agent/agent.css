@@ -1,0 +1,242 @@
+.keepmemo-agent-shade {
+  z-index: 2010 !important;
+  background: rgb(20 32 29 / 23%) !important;
+}
+
+.km-chat-source {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: min(100%, 220px);
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: var(--keepmemo-tint);
+  color: var(--keepmemo-accent);
+}
+
+.km-chat-source svg { flex-shrink: 0; }
+
+.keepmemo-agent-wrap {
+  z-index: 2011 !important;
+  top: var(--visible-top, 0px) !important;
+  height: var(--visible-height, 100vh) !important;
+  justify-content: flex-end !important;
+  align-items: stretch !important;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.keepmemo-agent {
+  display: flex;
+  flex-direction: column;
+  width: min(492px, 100%) !important;
+  max-width: none !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  isolation: isolate;
+  border: 1px solid var(--keepmemo-line);
+  border-radius: 18px;
+  background: var(--keepmemo-surface);
+  box-shadow: 0 12px 52px rgb(15 31 25 / 13%);
+  font-size: 14px;
+  color: var(--keepmemo-ink);
+}
+
+.keepmemo-agent :is(button, summary, select) { cursor: pointer; }
+.keepmemo-agent button:disabled { opacity: .48; cursor: default; }
+
+.km-agent-title, .km-row, .km-tabs, .km-saved, .km-source, .km-options button,
+.km-source summary, .km-text-button, .km-action, .km-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.km-agent-title {
+  padding: 18px 22px 10px;
+  color: var(--keepmemo-accent);
+}
+
+.km-agent-title h2 {
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--keepmemo-ink);
+}
+
+.km-tabs {
+  border-bottom: 1px solid var(--keepmemo-line);
+  padding: 0 22px;
+  gap: 24px;
+}
+
+.km-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  color: var(--keepmemo-muted);
+}
+
+.km-tabs button[aria-pressed="true"] {
+  border-color: var(--keepmemo-accent);
+  color: var(--keepmemo-accent);
+  font-weight: 650;
+}
+
+.km-agent-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 24px;
+  scrollbar-width: thin;
+}
+.km-agent-body[hidden] { display: none; }
+
+.km-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  padding: 18px 0;
+}
+
+.km-block + .km-block { border-top: 1px solid var(--keepmemo-line); }
+.km-block .km-block { padding: 4px 0; }
+.km-block h3, .km-block label:not(.km-check) { font-size: 15px; font-weight: 620; }
+.km-hint, .keepmemo-agent small { color: var(--keepmemo-muted); font-size: 13px; line-height: 1.6; }
+.km-block h3 small { margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.km-row { flex-wrap: wrap; }
+.km-text-button, .km-saved { color: var(--keepmemo-accent); font-weight: 550; font-size: 13px; }
+.km-text-button { gap: 4px; min-height: 30px; }
+.km-saved { padding: 12px 24px; justify-content: space-between; background: var(--keepmemo-tint); }
+.keepmemo-agent :is(input:not([type=checkbox]), textarea, select), .km-action {
+  appearance: auto;
+  border-radius: 9px;
+  border: 1px solid var(--keepmemo-line);
+  background: var(--keepmemo-surface);
+  padding: 9px 12px;
+  line-height: 1.6;
+  outline-offset: 2px;
+  outline-color: var(--keepmemo-accent);
+}
+
+.keepmemo-agent :is(input:not([type=checkbox]), textarea) {
+  width: 100%;
+  resize: vertical;
+  background: var(--keepmemo-canvas);
+  border-color: transparent;
+}
+
+.keepmemo-agent :is(input, textarea):focus {
+  background: var(--keepmemo-surface);
+  border-color: var(--keepmemo-accent);
+  outline: none;
+}
+
+.km-action, .keepmemo-agent .km-kind {
+  min-height: 38px;
+  padding: 6px 12px;
+  justify-content: center;
+  font-weight: 550;
+}
+
+.keepmemo-agent select.km-kind {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.km-action:not(:disabled):hover, .km-draft:hover { border-color: var(--keepmemo-accent); }
+.keepmemo-agent .km-primary {
+  background: var(--keepmemo-accent);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.km-primary:hover:not(:disabled) { filter: brightness(.93); }
+.km-check { cursor: pointer; font-size: 13px; }
+.km-check input { width: 16px; height: 16px; accent-color: var(--keepmemo-accent); }
+.km-task-presets button {
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: var(--keepmemo-canvas);
+}
+.km-task-presets button[aria-pressed=true], .km-task-presets button:hover {
+  color: var(--keepmemo-accent);
+  background: var(--keepmemo-tint);
+}
+
+.km-sources:empty { display: none; }
+.km-source, .km-draft {
+  width: 100%;
+  border: 1px solid var(--keepmemo-line);
+  border-radius: 9px;
+  text-align: left;
+  padding: 3px 5px 3px 10px;
+  font-size: 14px;
+}
+.km-source + .km-source { margin-top: 6px; }
+.km-source details, .km-source > span { min-width: 0; flex: 1; }
+.km-source summary { list-style: none; min-height: 34px; }
+.km-source summary::-webkit-details-marker { display: none; }
+.km-source summary svg, .km-options svg, .km-source time, .km-options time { flex-shrink: 0; color: var(--keepmemo-muted); font-size: 12px; }
+.km-source details[open] svg { transform: rotate(90deg); }
+.km-source summary span, .km-options span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.km-excerpt { padding: 8px 0 12px; max-height: 32vh; overflow: auto; }
+.km-excerpt span { font-size: 12px; color: var(--keepmemo-muted); }
+.km-excerpt p { overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.65; }
+.km-options { margin-top: 6px; overflow: auto; max-height: min(24dvh, 200px); }
+.km-options button { width: 100%; text-align: left; min-height: 38px; padding: 4px; }
+.km-options button:hover:not(:disabled) { background: var(--keepmemo-canvas); border-radius: 6px; }
+.km-error { font-size: 13px; line-height: 1.5; color: #c3513e; }
+.km-draft { padding: 14px; overflow-wrap: anywhere; }
+.km-draft > span { margin: 5px 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.km-draft > p { margin: 6px 0; white-space: pre-wrap; max-height: 10em; overflow: auto; }
+.km-waiting > .km-row:last-child { margin-top: 12px; }
+.km-waiting strong { max-width: 100%; }
+.km-previous .km-excerpt { padding: 12px; border-radius: 8px; background: var(--keepmemo-canvas); }
+.km-waiting .km-sent { color: var(--keepmemo-accent); margin-left: auto; }
+.km-recipient { min-width: 0; flex: 1; }
+.km-instruction { border-left: 2px solid var(--keepmemo-accent); padding-left: 10px; color: var(--keepmemo-muted); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
+.km-action > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.km-endpoint { font-size: 13px; background: var(--keepmemo-canvas); border-radius: 9px; padding: 12px; overflow-wrap: anywhere; }
+.km-connect { display: grid; gap: 10px; min-width: 0; }
+.km-previous summary, .km-codex summary { color: var(--keepmemo-accent); font-weight: 550; padding-block: 6px; }
+.km-codex .km-endpoint { margin-block: 10px; white-space: pre-wrap; font-size: 12px; }
+.km-connection > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.km-connection small { display: block; }
+.km-credential { padding: 14px; background: var(--keepmemo-tint); border-radius: 10px; overflow-wrap: anywhere; }
+.km-credential p { margin: 8px 0 14px; color: var(--keepmemo-ink); }
+
+@media (max-width: 767px) {
+  .keepmemo-agent-wrap {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    align-items: flex-end !important;
+  }
+  .keepmemo-agent {
+    width: 100% !important;
+    height: min(92dvh, 100%) !important;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+  .km-agent-body { padding: 0 16px max(20px, env(safe-area-inset-bottom)); }
+  .km-agent-title { padding: 7px 10px 0 18px; }
+  .km-tabs { padding: 0 18px; gap: 20px; }
+  .keepmemo-agent :is(input:not([type=checkbox]), textarea, select) { font-size: 16px; }
+  .km-row { gap: 6px; }
+  .km-block { gap: 9px; padding: 14px 0; }
+  .km-action, .km-options button, .keepmemo-agent .km-kind, .km-tabs button { min-height: 48px; }
+  .km-task-presets button, .km-text-button, .km-check { min-height: 40px; }
+  .km-task-presets button { padding: 6px 9px; }
+  .keepmemo-agent .km-kind, .km-action { padding: 6px 10px; }
+}

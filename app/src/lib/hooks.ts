@@ -121,51 +121,38 @@ export const usePasteFile = (targetRef) => {
 };
 
 
-interface HistoryBackProps<T extends string> {
+interface HistoryBackProps {
   state: boolean;
-  onStateChange: () => void;
-  historyState: T;
+  onStateChange: () => boolean | void;
+  historyState: string;
 }
 
-export const useHistoryBack = <T extends string>({
-  state,
-  onStateChange,
-  historyState
-}: HistoryBackProps<T>) => {
+let nextOverlayId = 0;
+
+export const useHistoryBack = ({ state, onStateChange, historyState }: HistoryBackProps) => {
+  const onBack = useRef(onStateChange);
+  onBack.current = onStateChange;
+
   useEffect(() => {
-    if (state) {
-      try {
-        const currentPath = window.location.pathname + window.location.search;
-        history.pushState({
-          [historyState]: true,
-          timestamp: Date.now(),
-          path: currentPath
-        }, '', currentPath);
-      } catch (error) {
-        console.warn('History pushState failed:', error);
-      }
-    }
-
+    if (!state) return;
+    const id = ++nextOverlayId;
+    const push = () => {
+      // Preserve the router state and any underlying overlay when stacking a preview.
+      history.pushState({ ...history.state, [historyState]: id }, '', location.href);
+    };
+    let active = true;
+    queueMicrotask(() => { if (active) push(); });
     const handlePopState = (event: PopStateEvent) => {
-      if (state && event?.state) {
-        onStateChange();
-      }
+      if (event.state?.[historyState] === id) return;
+      if (onBack.current() === false) push();
     };
-
-    try {
-      window.addEventListener('popstate', handlePopState);
-    } catch (error) {
-      console.warn('Failed to add popstate listener:', error);
-    }
-
+    window.addEventListener('popstate', handlePopState);
     return () => {
-      try {
-        window.removeEventListener('popstate', handlePopState);
-      } catch (error) {
-        console.warn('Failed to remove popstate listener:', error);
-      }
+      active = false;
+      window.removeEventListener('popstate', handlePopState);
+      if (history.state?.[historyState] === id) history.back();
     };
-  }, [state, onStateChange, historyState]);
+  }, [state, historyState]);
 };
 
 export const useIsIOS = () => {

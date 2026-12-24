@@ -39,9 +39,11 @@ export const useQuickaiHotkey = () => {
         if (!isMounted) return;
 
         // Listen for navigation events from quickai window with prompt
-        const unlistenNavigation = await listen<string>('navigate-to-ai-with-prompt', async (event) => {
-          const prompt = event.payload;
-          console.log('Received navigation event with prompt:', prompt);
+        type QuickPrompt = string | { prompt: string; sourceIds: number[] };
+        const unlistenNavigation = await listen<QuickPrompt>('navigate-to-ai-with-prompt', async (event) => {
+          const { prompt, sourceIds } = typeof event.payload === 'string'
+            ? { prompt: event.payload, sourceIds: [] }
+            : event.payload;
 
           // Prevent duplicate processing
           if (isProcessing) {
@@ -54,7 +56,7 @@ export const useQuickaiHotkey = () => {
           try {
             // Start AI chat with the prompt
             await aiStore.newChat();
-            await aiStore.newChatWithSuggestion(prompt);
+            await aiStore.newChatWithSuggestion(prompt, sourceIds);
 
             // Navigate to AI page
             navigate('/ai');

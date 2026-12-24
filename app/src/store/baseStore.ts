@@ -1,11 +1,8 @@
-import dayjs from 'dayjs';
 import { Store } from './standard/base';
 import { StorageState } from './standard/StorageState';
 import { makeAutoObservable } from 'mobx';
 import { useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useMediaQuery } from 'usehooks-ts';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 export class BaseStore implements Store {
   sid = 'BaseStore';
   constructor() {
@@ -13,8 +10,14 @@ export class BaseStore implements Store {
   }
   routerList = [
     {
-      title: 'blinko',
+      title: 'all',
       href: '/',
+      shallow: true,
+      icon: 'ri:file-list-3-line',
+    },
+    {
+      title: 'blinko',
+      href: '/?path=blinko',
       shallow: true,
       icon: 'basil:lightning-outline',
     },
@@ -109,7 +112,6 @@ export class BaseStore implements Store {
 
   changeLanugage(i18n, locale) {
     i18n.changeLanguage(locale);
-    dayjs.locale(i18n.resolvedLanguage);
     this.locale.save(locale);
   }
 
@@ -120,16 +122,18 @@ export class BaseStore implements Store {
   };
 
   useInitApp() {
-    const isPc = useMediaQuery('(min-width: 768px)');
-    const { t, i18n } = useTranslation();
-    const navigate = useNavigate()
     const location = useLocation()
     const [searchParams] = useSearchParams()
 
+    const viewport = window.visualViewport;
     const documentHeight = () => {
-      const doc = document.documentElement;
+      const style = document.documentElement.style;
       this.documentHeight = window.innerHeight;
-      doc.style.setProperty('--doc-height', `${window.innerHeight}px`);
+      style.setProperty('--doc-height', `${window.innerHeight}px`);
+      // A keyboard can cover a fixed sheet while the page keeps its original height.
+      const visible = viewport?.scale === 1 ? viewport : null;
+      style.setProperty('--visible-height', `${visible?.height ?? window.innerHeight}px`);
+      style.setProperty('--visible-top', `${visible?.offsetTop ?? 0}px`);
     };
 
     useEffect(() => {
@@ -140,42 +144,24 @@ export class BaseStore implements Store {
       window.addEventListener('offline', handleOffline);
       documentHeight();
       window.addEventListener('resize', documentHeight);
+      viewport?.addEventListener('resize', documentHeight);
+      viewport?.addEventListener('scroll', documentHeight);
       return () => {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
         window.removeEventListener('resize', documentHeight);
+        viewport?.removeEventListener('resize', documentHeight);
+        viewport?.removeEventListener('scroll', documentHeight);
       };
-    }, [navigate]);
+    }, []);
 
     useEffect(() => {
-      if (location.pathname == '/review') {
-        this.currentTitle = 'daily-review';
-      } else if (location.pathname == '/detail') {
-        this.currentTitle = 'detail';
-      } else if (searchParams.get('path') == 'all') {
-        this.currentTitle = t('total');
-      } else if (searchParams.get('path') == 'notes') {
-        this.currentTitle = 'notes';
-      } else if (searchParams.get('path') == 'todo') {
-        this.currentTitle = 'todo';
-      } else if (searchParams.get('path') == 'archived') {
-        this.currentTitle = 'archived';
-      } else if (location.pathname == '/resources') {
-        this.currentTitle = 'resources';
-      } else if (searchParams.get('path') == 'trash') {
-        this.currentTitle = 'trash';
-      } else if (location.pathname == '/plugin') {
-        this.currentTitle = 'plugin';
-      } else if (location.pathname == '/') {
-        this.currentTitle = 'blinko';
-      } else {
-        this.currentTitle = this.currentRouter?.title ?? '';
-      }
-
-      if (this.currentRouter?.href != location.pathname) {
-        this.currentRouter = this.routerList.find((item) => item.href == location.pathname) as any;
-      }
-    }, [this.currentRouter, location.pathname, searchParams]);
+      const route = this.routerList.find(item => this.isSideBarActive({ pathname: location.pathname, searchParams }, item));
+      this.currentRouter = route || this.routerList[0];
+      const labels = { all: 'all-notes', blinko: 'quick-capture', notes: 'long-notes' };
+      const pages = { '/review': 'daily-review', '/detail': 'detail', '/ai': 'agent-chat' };
+      this.currentTitle = pages[location.pathname] || labels[this.currentRouter.title] || this.currentRouter.title;
+    }, [location.pathname, searchParams, this.routerList.length]);
 
     useEffect(() => {
       this.currentQuery = searchParams;
@@ -184,7 +170,7 @@ export class BaseStore implements Store {
 
   sidebarWidth = new StorageState<number>({
     key: 'sidebar-width',
-    default: 220,
+    default: 250,
     validate: (value: number) => {
       if (value < 220) return 220;
       if (value > 400) return 400;
@@ -197,6 +183,7 @@ export class BaseStore implements Store {
     default: false,
   });
 
+  private resizeOffset = 0;
   isResizing = false;
   isDragging = false;
 
@@ -205,7 +192,7 @@ export class BaseStore implements Store {
   }
 
   get sideBarWidth() {
-    return this.isSidebarCollapsed ? 80 : this.sidebarWidth.value;
+    return this.isSidebarCollapsed ? 64 : this.sidebarWidth.value;
   }
 
   set sideBarWidth(value: number) {
@@ -217,6 +204,7 @@ export class BaseStore implements Store {
   startResizing = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    this.resizeOffset = e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0;
     this.isResizing = true;
     this.isDragging = true;
     document.addEventListener('mousemove', this.handleMouseMove);
@@ -227,7 +215,7 @@ export class BaseStore implements Store {
     if (!this.isResizing || this.isSidebarCollapsed) return;
 
     e.preventDefault();
-    const newWidth = Math.max(80, Math.min(400, e.clientX));
+    const newWidth = Math.max(220, Math.min(400, e.clientX - this.resizeOffset));
     this.sidebarWidth.save(newWidth);
   };
 

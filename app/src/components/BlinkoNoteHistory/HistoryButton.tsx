@@ -5,23 +5,27 @@ import { RootStore } from '@/store';
 import { DialogStore } from '@/store/module/Dialog';
 import NoteHistoryModal from './NoteHistoryModal';
 import { useTranslation } from 'react-i18next';
+import i18n from '@/lib/i18n';
 
 interface HistoryButtonProps {
   noteId: number;
   className?: string;
 }
 
+export const showNoteHistory = (noteId: number) => {
+  RootStore.Get(DialogStore).setData({
+    isOpen: true,
+    size: '2xl',
+    title: i18n.t('Note History'),
+    content: <NoteHistoryModal noteId={noteId} />,
+  });
+};
+
 export const HistoryButton = observer(({ noteId, className = '' }: HistoryButtonProps) => {
   const { t } = useTranslation();
-
   const handleOpenHistory = (e) => {
     e.stopPropagation();
-    RootStore.Get(DialogStore).setData({
-      isOpen: true,
-      size: '2xl',
-      title: t('Note History'),
-      content: <NoteHistoryModal noteId={noteId} />,
-    });
+    showNoteHistory(noteId);
   };
 
   return (

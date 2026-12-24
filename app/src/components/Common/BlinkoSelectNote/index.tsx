@@ -4,9 +4,9 @@ import { BlinkoStore } from '@/store/blinkoStore';
 import { RootStore } from '@/store';
 import { ScrollArea } from '../ScrollArea';
 import { IconButton } from '../Editor/Toolbar/IconButton';
-import { useState, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { getDisplayTime } from '@/lib/helper';
-import { throttle } from 'lodash';
+import { notePreview } from '@/lib/notePreview';
 import { useTranslation } from 'react-i18next';
 
 interface Props {
@@ -24,51 +24,43 @@ export const BlinkoSelectNote = observer(({ iconButton, onSelect, blackList = []
 
   const defaultIconButton = <IconButton tooltip={t(tooltip)} icon="ph:link" />;
 
-  const throttleSearch = useCallback(
-    throttle(
-      (searchText: string) => {
-        const blinko = RootStore.Get(BlinkoStore);
-        blinko.referenceSearchList.resetAndCall({ searchText });
-      },
-      500,
-      { trailing: true, leading: false },
-    ),
-    [],
-  );
-
-  const handleSearch = useCallback(
-    (searchText: string) => {
-      throttleSearch(searchText);
-    },
-    [throttleSearch],
-  );
+  const [query, setQuery] = useState('');
+  const list = blinko.referenceSearchList;
+  useEffect(() => {
+    if (!isOpen) return;
+    list.reset();
+    const timer = window.setTimeout(() => {
+      list.resetAndCall({ searchText: query.trim() });
+    }, query ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, query, list]);
 
   return (
     <Popover
       placement="bottom"
+      disableAnimation
       isOpen={isOpen}
       onOpenChange={(open) => {
         setIsOpen(open);
-        if (open) {
-          blinko.referenceSearchList.resetAndCall({ searchText: ' ' });
-        }
+        if (open) setQuery('');
       }}
     >
       <PopoverTrigger>
         <div>{iconButton || defaultIconButton}</div>
       </PopoverTrigger>
-      <PopoverContent className="flex flex-col max-w-[300px]">
-        <Input onChange={(e) => handleSearch(e.target.value)} type="text" autoFocus className="w-full my-1 focus:outline-none focus:ring-0" placeholder="Search" size="sm" />
+      <PopoverContent className="flex flex-col w-[min(320px,90vw)] p-2">
+        <Input value={query} onValueChange={setQuery} type="search" autoFocus size="sm"
+          aria-label={t('search-notes')} placeholder={t('search-notes')} className="w-full mb-1" />
         <ScrollArea
-          className="max-h-[400px] max-w-[290px] flex flex-col gap-1"
+          className="max-h-[min(400px,40dvh)] w-full flex flex-col gap-1"
           onBottom={() => {
-            blinko.referenceSearchList.callNextPage({});
+            list.callNextPage({ searchText: query.trim() });
           }}
         >
-          {blinko.referenceSearchList?.value?.map((item) => (
-            <div
-              key={item.id}
-              className={`flex flex-col w-full bg-background hover:bg-hover rounded-md cursor-pointer p-1
+          {list.isEmpty && list.isLoadAll && <p className="text-sm text-desc p-2">{t('no-matching-notes')}</p>}
+          {list.value?.map((item) => (
+            <button type="button" key={item.id} disabled={blackList.includes(item.id)}
+              className={`flex flex-col text-left w-full bg-background hover:bg-hover rounded-md cursor-pointer p-1
                 ${blackList.includes(item.id) ? 'opacity-50 pointer-events-none' : ''}`}
               onClick={() => {
                 if (!blackList.includes(item.id)) {
@@ -81,9 +73,9 @@ export const BlinkoSelectNote = observer(({ iconButton, onSelect, blackList = []
             >
               <div className="flex flex-col w-full p-1">
                 <div className="text-xs text-desc">{getDisplayTime(item.createdAt, item.updatedAt)}</div>
-                <div className="text-sm line-clamp-2">{item.content}</div>
+                <div className="text-sm line-clamp-2 break-words">{notePreview(item.content) || t('no-content')}</div>
               </div>
-            </div>
+            </button>
           ))}
         </ScrollArea>
       </PopoverContent>

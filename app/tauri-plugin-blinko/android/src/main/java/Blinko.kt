@@ -7,70 +7,22 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import android.view.View
-import android.view.WindowInsetsController
+import androidx.core.view.WindowCompat
 import android.content.Context
 
 class Blinko {
     fun setcolor(hex: String, activity: Activity) {
         val color = Color.parseColor(hex)
-        val isLightColor = isColorLight(color)
+        val useLightAppearance = isColorLight(color)
+        activity.window.statusBarColor = color
+        // Older Android releases only have white navigation icons.
+        activity.window.navigationBarColor =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && useLightAppearance) Color.BLACK else color
+        saveThemePreference(activity, !useLightAppearance, hex)
 
-        // Use CSS background colors for consistency
-        val finalColor = if (!isLightColor) {
-            Color.parseColor("#0B0B0C") // Dark theme background color
-        } else {
-            Color.WHITE // Light theme background color (hsl(0 0% 100%))
-        }
-
-        activity.window.statusBarColor = finalColor
-        activity.window.navigationBarColor = finalColor
-
-        // Save theme preference with original hex but apply pure black
-        saveThemePreference(activity, !isLightColor, hex)
-
-        // For dark mode with pure black, always use dark appearance (light text/icons)
-        // For light mode, use the original color-based logic
-        val isDarkMode = !isLightColor
-        val useLightAppearance = !isDarkMode && isColorLight(finalColor)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val statusAppearance = if (useLightAppearance) {
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-            } else {
-                0
-            }
-
-            val navAppearance = if (useLightAppearance) {
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            } else {
-                0
-            }
-
-            activity.window.insetsController?.setSystemBarsAppearance(
-                statusAppearance,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-            )
-
-            activity.window.insetsController?.setSystemBarsAppearance(
-                navAppearance,
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            )
-
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            var flags = 0
-
-            if (useLightAppearance) {
-                flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && useLightAppearance) {
-                flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            }
-
-            @Suppress("DEPRECATION")
-            activity.window.decorView.systemUiVisibility = flags
-        }
+        val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        controller.isAppearanceLightStatusBars = useLightAppearance
+        controller.isAppearanceLightNavigationBars = useLightAppearance
     }
 
     private fun isColorLight(color: Int): Boolean {

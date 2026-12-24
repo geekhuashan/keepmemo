@@ -3,14 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { isInitializeRequest, type CallToolResult, type ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { getTokenFromRequest } from '@server/lib/helper';
+import { resolveAgentConnection } from '@server/lib/agentConnection';
 import { searchBlinkoTool } from '@server/aiServer/tools/searchBlinko';
 import { upsertBlinkoTool } from '@server/aiServer/tools/createBlinko';
 import { updateBlinkoTool } from '@server/aiServer/tools/updateBlinko';
 import { deleteBlinkoTool } from '@server/aiServer/tools/deleteBlinko';
 import { getNoteTool } from '@server/aiServer/tools/getNote';
 import { getTranscriptTool } from '@server/aiServer/tools/getTranscript';
+import { getNoteContextTool, searchNotesTool } from '@server/aiServer/tools/noteReader';
+import { listTasksTool } from '@server/aiServer/tools/listTasks';
+import { proposeNoteTool } from '@server/aiServer/tools/proposeNote';
 import { appendToNoteTool } from '@server/aiServer/tools/appendToNote';
 import { createCommentTool } from '@server/aiServer/tools/createComment';
 import { webSearchTool } from '@server/aiServer/tools/webSearch';
@@ -29,7 +33,14 @@ router.use((_req, res, next) => {
   next();
 });
 
-type AuthContext = NonNullable<Awaited<ReturnType<typeof getTokenFromRequest>>>;
+type AuthContext = {
+  id: string;
+  role: string;
+  token: string;
+} & (
+  { connectionId: null; taskOnly: false }
+  | { connectionId: number; connectionName: string; taskOnly: boolean }
+);
 interface StreamableSession {
   authContext: AuthContext;
   transport: StreamableHTTPServerTransport;
@@ -70,8 +81,23 @@ function getSseSessionId(req: express.Request): string | undefined {
 
 async function authenticateRequest(req: express.Request, res: express.Response): Promise<AuthContext | null> {
   try {
-    const authContext = await getTokenFromRequest(req);
-    if (!authContext) {
+    const authorization = req.headers.authorization;
+    let authContext: AuthContext | null = null;
+    if (authorization?.startsWith('Bearer km_')) {
+      authContext = await resolveAgentConnection(authorization.slice(7));
+    } else {
+      const legacy = await getTokenFromRequest(req, { allowScoped: true });
+      if (legacy?.permissions !== undefined) {
+        res.status(403).json({ error: 'This token cannot access MCP' });
+        return null;
+      }
+      if (legacy && !legacy.requiresTwoFactor) {
+        authContext = { id: legacy.id, role: legacy.role, token: legacy.token, connectionId: null, taskOnly: false };
+      }
+    }
+
+    const accountId = Number(authContext?.id);
+    if (!authContext || !Number.isInteger(accountId) || accountId <= 0 || accountId > 2_147_483_647) {
       res.status(401).json({ error: 'Unauthorized' });
       return null;
     }
@@ -85,7 +111,10 @@ async function authenticateRequest(req: express.Request, res: express.Response):
 }
 
 function isSameSessionUser(currentAuth: AuthContext, sessionAuth: AuthContext): boolean {
-  return currentAuth.id === sessionAuth.id && currentAuth.role === sessionAuth.role;
+  return currentAuth.id === sessionAuth.id
+    && currentAuth.role === sessionAuth.role
+    && currentAuth.connectionId === sessionAuth.connectionId
+    && currentAuth.taskOnly === sessionAuth.taskOnly;
 }
 
 async function authenticateSessionRequest(
@@ -117,9 +146,17 @@ function sendJsonRpcError(res: express.Response, status: number, message: string
   });
 }
 
-function logTransportError(protocol: 'streamable' | 'sse', error: unknown, sessionId?: string) {
+function logTransportError(protocol: 'streamable' | 'sse', sessionId?: string) {
   const label = protocol === 'streamable' ? 'MCP Streamable' : 'MCP SSE';
-  console.error(`[${label}][${sessionId || 'unknown'}]`, error);
+  console.error(`[${label}][${sessionId || 'unknown'}] Transport error`);
+}
+
+function toolExecutionError(error = 'Tool execution failed'): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: 'text', text: error }],
+    structuredContent: { success: false, error },
+  };
 }
 
 function cleanupTransport(
@@ -146,46 +183,58 @@ function createBlinkoMcpServer(getAuthContext: () => AuthContext) {
     version: '1.0.0',
   });
 
-  const createToolWithContext = (toolName: string, tool: any) => {
-    const mcpSchema = tool.inputSchema.shape;
+  const createToolWithContext = (
+    toolName: string,
+    tool: any,
+    { scope = 'legacy', allowTaskOnly = false, annotations }: {
+      scope?: 'legacy' | 'connection' | 'both';
+      allowTaskOnly?: boolean;
+      annotations?: ToolAnnotations;
+    } = {},
+  ) => {
+    const canUseTool = (auth: AuthContext) => (
+      (!auth.taskOnly || allowTaskOnly) && (scope === 'both' || scope === (auth.connectionId === null ? 'legacy' : 'connection'))
+    );
+    const sessionAuth = getAuthContext();
+    if (!canUseTool(sessionAuth)) return;
+    const inputSchema = sessionAuth.taskOnly ? tool.taskOnlyInputSchema ?? tool.inputSchema : tool.inputSchema;
+    const { token: tokenSchema, ...mcpSchema } = inputSchema.shape;
 
     server.registerTool(
       toolName,
       {
         description: tool.description || '',
         inputSchema: mcpSchema,
+        annotations,
       },
-      async (args: Record<string, unknown>) => {
+      async (args: Record<string, unknown>): Promise<CallToolResult> => {
         try {
           const authContext = getAuthContext();
-          const finalContext = {
-            ...args,
-            token: authContext.token,
-          };
-          const result = await tool.execute({ context: finalContext });
+          if (!canUseTool(authContext)) {
+            return toolExecutionError('This credential cannot use the requested tool');
+          }
+          const result: unknown = await tool.execute({
+            context: tokenSchema ? { ...args, token: authContext.token } : args,
+            accountId: Number(authContext.id),
+            ...(authContext.connectionId !== null && {
+              origin: { id: authContext.connectionId, name: authContext.connectionName, taskOnly: authContext.taskOnly },
+            }),
+          });
+
+          // Legacy tools return plain strings for failures.
+          if (typeof result === 'string') return toolExecutionError();
+          const structuredContent = result && typeof result === 'object' && !Array.isArray(result)
+            ? result as Record<string, unknown>
+            : undefined;
 
           return {
-            content: [
-              {
-                type: 'text' as const,
-                text: typeof result === 'string' ? result : JSON.stringify(result, null, 2),
-              },
-            ],
-            structuredContent: result,
+            content: [{ type: 'text', text: JSON.stringify(result) ?? 'null' }],
+            structuredContent,
+            ...(structuredContent?.success === false && { isError: true }),
           };
-        } catch (error) {
-          console.error(`Tool ${toolName} error:`, error);
-          const errorMessage = error instanceof Error ? error.message : String(error);
-
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: errorMessage,
-              },
-            ],
-            structuredContent: { success: false, error: errorMessage },
-          };
+        } catch {
+          console.error(`MCP tool ${toolName} failed`);
+          return toolExecutionError();
         }
       },
     );
@@ -197,6 +246,11 @@ function createBlinkoMcpServer(getAuthContext: () => AuthContext) {
   createToolWithContext('deleteBlinko', deleteBlinkoTool);
   createToolWithContext('getNote', getNoteTool);
   createToolWithContext('getTranscript', getTranscriptTool);
+  const connectionRead = { scope: 'both', annotations: { readOnlyHint: true, openWorldHint: false } } as const;
+  createToolWithContext('searchNotes', searchNotesTool, connectionRead);
+  createToolWithContext('getNoteContext', getNoteContextTool, { ...connectionRead, allowTaskOnly: true });
+  createToolWithContext('listTasks', listTasksTool, { ...connectionRead, scope: 'connection', allowTaskOnly: true });
+  createToolWithContext('proposeNote', proposeNoteTool, { scope: 'both', allowTaskOnly: true });
   createToolWithContext('appendToNote', appendToNoteTool);
   createToolWithContext('createComment', createCommentTool);
   createToolWithContext('webSearch', webSearchTool);
@@ -231,8 +285,8 @@ async function createStreamableTransport(authContext: AuthContext): Promise<Stre
       cleanupTransport('streamable', transport.sessionId);
     }
   };
-  transport.onerror = (error) => {
-    logTransportError('streamable', error, transport.sessionId);
+  transport.onerror = () => {
+    logTransportError('streamable', transport.sessionId);
   };
 
   await server.connect(transport);
@@ -243,20 +297,18 @@ async function createSseTransport(
   authContext: AuthContext,
   res: express.Response,
 ): Promise<SSEServerTransport> {
-  let session!: SseSession;
-  const server = createBlinkoMcpServer(() => session.authContext);
   const transport = new SSEServerTransport('/messages', res);
   const sessionId = transport.sessionId;
-
-  session = { authContext, transport };
+  const session: SseSession = { authContext, transport };
+  const server = createBlinkoMcpServer(() => session.authContext);
   sseSessions.set(sessionId, session);
   console.log(`[MCP SSE] Session initialized: ${sessionId}`);
 
   transport.onclose = () => {
     cleanupTransport('sse', sessionId);
   };
-  transport.onerror = (error) => {
-    logTransportError('sse', error, sessionId);
+  transport.onerror = () => {
+    logTransportError('sse', sessionId);
   };
 
   res.on('close', () => {
@@ -316,8 +368,8 @@ router.all('/mcp', async (req, res) => {
 
     const transport = await createStreamableTransport(authContext);
     await transport.handleRequest(req, res, req.body);
-  } catch (error) {
-    logTransportError('streamable', error, getStreamableSessionId(req));
+  } catch {
+    logTransportError('streamable', getStreamableSessionId(req));
 
     if (!res.headersSent) {
       sendJsonRpcError(res, 500, 'Internal server error');
@@ -333,8 +385,8 @@ router.get('/sse', async (req, res) => {
 
   try {
     await createSseTransport(authContext, res);
-  } catch (error) {
-    logTransportError('sse', error);
+  } catch {
+    logTransportError('sse');
 
     if (!res.headersSent) {
       res.status(500).json({ error: 'Internal server error' });
@@ -369,8 +421,8 @@ router.post('/messages', async (req, res) => {
     existingSession.authContext = authContext;
 
     await existingSession.transport.handlePostMessage(req, res, req.body);
-  } catch (error) {
-    logTransportError('sse', error, sessionId);
+  } catch {
+    logTransportError('sse', sessionId);
 
     if (!res.headersSent) {
       sendJsonRpcError(res, 500, 'Internal server error');

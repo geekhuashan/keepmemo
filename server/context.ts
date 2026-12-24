@@ -6,9 +6,6 @@ import jwt from 'jsonwebtoken';
 declare module 'express' {
   interface Request {
     user?: any;
-    isAuthenticated?: () => boolean;
-    login?: (user: any, callback?: (err: any) => void) => void;
-    logout?: (callback?: (err: any) => void) => void;
   }
 }
 
@@ -31,7 +28,7 @@ export async function createContext(req: Request, res: Response) {
   const userAgent = ua ? Bowser.parse(ua) : null;
   
   try {
-    const token = await getTokenFromRequest(req as any) as User;
+    const token = await getTokenFromRequest(req, { allowScoped: true }) as User;
     if (token?.sub) {
       return { ...token, id: token.sub, ip: req?.ip || '0.0.0.0', userAgent } as User;
     }

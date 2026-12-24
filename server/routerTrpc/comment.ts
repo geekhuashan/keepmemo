@@ -97,12 +97,13 @@ async function checkNoteAccess(noteId: number, ctx: any): Promise<boolean> {
     select: {
       accountId: true,
       isShare: true,
+      isRecycle: true,
       sharePassword: true,
       shareExpiryDate: true
     }
   });
 
-  if (!note) {
+  if (!note || note.isRecycle) {
     return false;
   }
 
@@ -205,7 +206,7 @@ export const commentRouter = router({
 
       if (content.includes('@Blinko AI')) {
         import('@server/aiServer')
-          .then(({ AiService }) => AiService.AIComment({ content, noteId }))
+          .then(({ AiService }) => AiService.AIComment({ content, noteId }, ctx))
           .catch((error) => console.error('AI comment error:', error));
       }
 

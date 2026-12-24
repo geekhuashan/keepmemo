@@ -1,4 +1,3 @@
-import { _ } from '@/lib/lodash';
 import { Store } from './standard/base';
 import { ToastPlugin } from './module/Toast/Toast';
 import { RootStore } from './root';
@@ -27,7 +26,13 @@ type Chat = {
 };
 
 type WriteType = 'expand' | 'polish' | 'custom';
+export function messageSourceIds(metadata: unknown): number[] {
+  if (!metadata || typeof metadata !== 'object' || !('sourceIds' in metadata) || !Array.isArray(metadata.sourceIds)) return [];
+  return metadata.sourceIds.filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 8);
+}
+
 export type AssisantMessageMetadata = {
+  sourceIds?: number[];
   notes?: BlinkoItem[];
   usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
   fristCharDelay?: number;
@@ -57,7 +62,7 @@ export class AiStore implements Store {
   sid = 'AiStore';
   constructor() {
     makeAutoObservable(this);
-    eventBus.on('user:signout', () => {
+    eventBus.on('user:clear', () => {
       this.clear();
     });
   }
@@ -70,6 +75,10 @@ export class AiStore implements Store {
   withTools = new StorageState({ key: 'withTools', value: false, default: false });
   withOnline = new StorageState({ key: 'withOnline', value: false, default: false });
   referencesNotes: BlinkoItem[] = [];
+
+  get selectedSourceIds() {
+    return this.referencesNotes.map(note => note.id).filter((id): id is number => !!id);
+  }
   currentMessageResult: currentMessageResult = {
     id: 0,
     notes: [],
@@ -99,10 +108,15 @@ export class AiStore implements Store {
     },
   });
 
-  onInputSubmit = async (isRegenerate = false) => {
+  onInputSubmit = async (isRegenerate = false, sourceIds = this.selectedSourceIds) => {
+    if (this.isAnswering || !this.input.trim()) return;
+    const userQuestion = this.input;
+    const selection = this.referencesNotes;
+    let persisted = isRegenerate;
     try {
-      const userQuestion = _.cloneDeep(this.input);
       this.clearCurrentMessageResult();
+      this.currentMessageResult.sourceIds = sourceIds;
+      this.referencesNotes = [];
       this.input = '';
       this.isChatting = true;
       this.isAnswering = true;
@@ -117,8 +131,9 @@ export class AiStore implements Store {
             conversationId: this.currentConversationId,
             content: userQuestion,
             role: 'user',
-            metadata: ""
+            metadata: sourceIds.length ? { sourceIds } : "",
           });
+          persisted = true;
         }
 
         //update conversation message list
@@ -131,6 +146,7 @@ export class AiStore implements Store {
         const res = await streamApi.ai.completions.mutate(
           {
             question: userQuestion,
+            sourceIds,
             conversations: filteredChatConversation,
             withRAG: this.withRAG.value ?? false,
             withTools: this.withTools.value ?? false,
@@ -140,7 +156,6 @@ export class AiStore implements Store {
         );
 
         for await (const item of res) {
-          console.log(JSON.parse(JSON.stringify(item)));
           if (item.chunk?.type == 'error') {
             //@ts-ignore
             const errorMessage = item.chunk?.error?.name || 'error';
@@ -186,6 +201,7 @@ export class AiStore implements Store {
           content: this.currentMessageResult.content,
           role: 'assistant',
           metadata: {
+            sourceIds,
             notes: this.currentMessageResult.notes,
             usage: this.currentMessageResult.usage,
             fristCharDelay: this.currentMessageResult.fristCharDelay,
@@ -204,6 +220,10 @@ export class AiStore implements Store {
         // this.clearCurrentMessageResult()
       }
     } catch (error) {
+      if (!persisted && !this.input.trim() && !this.referencesNotes.length) {
+        this.input = userQuestion;
+        this.referencesNotes = selection;
+      }
       if (!error.message.includes('interrupted') && !error.message.includes('aborted') && !error.message.includes('BodyStreamBuffer was aborted')) {
         RootStore.Get(ToastPlugin).error(error.message);
       }
@@ -216,7 +236,7 @@ export class AiStore implements Store {
     await this.currentConversation.call();
     const lastMessage = this.currentConversation.value?.messages[this.currentConversation.value?.messages?.length - 1];
     this.input = lastMessage?.content ?? '';
-    await this.onInputSubmit(true);
+    await this.onInputSubmit(true, messageSourceIds(lastMessage?.metadata));
   };
 
   editUserMessage = async (messageId: number, newContent: string) => {
@@ -234,8 +254,9 @@ export class AiStore implements Store {
       await this.currentConversation.call();
 
       // Set input to the new content and regenerate AI response
+      const edited = this.currentConversation.value?.messages.find(message => message.id === messageId);
       this.input = newContent;
-      await this.onInputSubmit(true);
+      await this.onInputSubmit(true, messageSourceIds(edited?.metadata));
     } catch (error) {
       RootStore.Get(ToastPlugin).error(error.message);
     }
@@ -243,16 +264,17 @@ export class AiStore implements Store {
 
   newChat = () => {
     this.currentConversationId = 0;
+    this.referencesNotes = [];
     this.input = '';
     this.clearCurrentMessageResult();
     this.isChatting = false;
     this.currentConversation.call();
   };
 
-  newChatWithSuggestion = async (prompt: string) => {
+  newChatWithSuggestion = async (prompt: string, sourceIds: number[] = []) => {
     this.isChatting = true;
     this.input = prompt;
-    this.onInputSubmit();
+    this.onInputSubmit(false, sourceIds);
   };
 
   newRoleChat = async (prompt: string) => {
@@ -317,7 +339,6 @@ export class AiStore implements Store {
           //@ts-ignore
           this.writingResponseText += item.textDelta;
         } else {
-          console.log(JSON.stringify(item))
         }
         this.scrollTicker++;
       }
@@ -424,7 +445,10 @@ export class AiStore implements Store {
         conversationId: this.currentConversationId,
         content: this.currentMessageResult.content,
         role: 'assistant',
-        metadata: this.currentMessageResult.notes,
+        metadata: {
+          notes: this.currentMessageResult.notes,
+          sourceIds: this.currentMessageResult.sourceIds,
+        },
       });
     }
     // Add interruption notification message
@@ -441,7 +465,18 @@ export class AiStore implements Store {
 
 
   private clear() {
-    this.chatHistory.clear();
+    this.aiChatabortController.abort();
+    this.aiChatabortController = new AbortController();
+    this.abortAiWrite();
+    this.currentConversationId = 0;
+    this.currentConversation.setValue(null);
+    this.conversactionList.reset();
+    this.clearCurrentMessageResult();
+    this.isAnswering = false;
+    this.isChatting = false;
+    this.referencesNotes = [];
+    this.input = '';
+    this.chatHistory.list = [];
     this.selectedProviderId = 0;
   }
 }

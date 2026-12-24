@@ -27,9 +27,11 @@ export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMo
         largeSpacing={isShareMode || isExpanded}
       />
       <ReferencesContent blinkoItem={blinkoItem} className={`${isExpanded ? 'my-4' : 'my-2'}`} />
-      <div className={blinkoItem.attachments?.length != 0 ? 'my-2' : ''}>
-        <FilesAttachmentRender files={blinkoItem.attachments ?? []} preview />
-      </div>
+      {!!blinkoItem.attachments?.length && (
+        <div className="my-2">
+          <FilesAttachmentRender files={blinkoItem.attachments} preview />
+        </div>
+      )}
       <NoteTranscriptionPanel
         noteId={blinkoItem.id}
         noteContent={blinkoItem.content ?? ''}

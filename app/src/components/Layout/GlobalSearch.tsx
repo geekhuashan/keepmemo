@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Modal, ModalContent, ModalBody, Input, Button, Divider } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { useTranslation } from 'react-i18next';
@@ -6,20 +6,19 @@ import { RootStore } from '@/store';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { AiStore } from '@/store/aiStore';
 import { observer } from 'mobx-react-lite';
-import { _ } from '@/lib/lodash';
+import { api } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
-import { Note, ResourceType, Tag } from '@shared/lib/types';
+import { Note, ResourceType } from '@shared/lib/types';
 import { ScrollArea } from '../Common/ScrollArea';
 import { ResourceItemPreview } from '@/components/BlinkoResource/ResourceItem';
 import { allSettings } from '@/pages/settings';
 import { BlinkoCard } from '../BlinkoCard';
 import { ConvertTypeButton } from '../BlinkoCard/cardFooter';
 import { LoadingAndEmpty } from '../Common/LoadingAndEmpty';
-import { helper } from '@/lib/helper';
-import { useLocation, useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { downloadFromLink } from '@/lib/tauriHelper';
-import { clearSearchState, getSearchWithClearedFilters } from '@/lib/searchFilters';
+
 
 interface GlobalSearchProps {
   isOpen: boolean;
@@ -71,163 +70,67 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
   const blinkoStore = RootStore.Get(BlinkoStore);
   const aiStore = RootStore.Get(AiStore);
   const [searchParams] = useSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate()
+  const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState(searchParams.get('searchText') || '');
+  const [searchResults, setResults] = useState<{
+    notes: Note[]; resources: ResourceType[]; settings: typeof allSettings;
+  }>({ notes: [], resources: [], settings: [] });
+  const [isSearching, setSearching] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasModel = !!blinkoStore.config.value?.mainModelId;
+  const isAiQuestion = hasModel && searchQuery.startsWith('@');
+  const query = searchQuery.trim();
+  const hasResults = !!(searchResults.notes.length || searchResults.resources.length || searchResults.settings.length);
 
-  const clearSearchFiltersFromUrl = () => {
-    navigate({
-      pathname: location.pathname,
-      search: getSearchWithClearedFilters(searchParams),
-    });
-  };
-
-  // Move all state management to RootStore.Local
-  const store = RootStore.Local(() => ({
-    searchQuery: '',
-    isAiQuestion: false,
-    isSearching: false,
-    searchResults: {
-      notes: [] as Note[],
-      resources: [] as ResourceType[],
-      settings: [] as any[],
-      tags: [] as Tag[],
-    },
-
-    // Methods
-    setSearchQuery(value: string) {
-      this.searchQuery = value;
-
-      // Auto-detect @AI syntax
-      if (value.startsWith('@') && !this.isAiQuestion) {
-        this.isAiQuestion = true;
-      } else if (!value.startsWith('@')) {
-        this.isAiQuestion = false;
-      }
-
-      // Trigger search with loading state
-      if (value) {
-        this.isSearching = true;
-        debouncedSearch.current(value);
-      } else if (!value) {
-        this.searchResults = { notes: [], resources: [], settings: [], tags: [] };
-        clearSearchState(blinkoStore);
-        clearSearchFiltersFromUrl();
-        blinkoStore.noteList.resetAndCall({ page: 1, size: 20 });
-        blinkoStore.resourceList.resetAndCall({
-          page: 1,
-          size: 20,
-          searchText: '',
-          folder: undefined,
-        });
-        blinkoStore.updateTicker++
-      }
-    },
-
-    toggleAiQuestion() {
-      this.isAiQuestion = !this.isAiQuestion;
-      this.searchQuery = this.isAiQuestion ? '@' + this.searchQuery.replace('#', '') : this.searchQuery.replace('@', '');
-      if (searchInputRef.current) {
-        searchInputRef.current.focus();
-      }
-    },
-
-    // Computed properties
-    get hasResults() {
-      return (
-        this.searchResults.notes.length > 0 ||
-        this.searchResults.resources.length > 0 ||
-        this.searchResults.settings.length > 0 ||
-        this.searchResults.tags.length > 0
-      );
-    },
-  }));
-
-  // Reset search query when the modal opens
   useEffect(() => {
-    if (isOpen) {
-      store.searchQuery = blinkoStore.searchText || '';
-      if (searchInputRef.current) {
-        searchInputRef.current.focus();
-      }
+    setFailed(false);
+    setResults({ notes: [], resources: [], settings: [] });
+    if (!query || isAiQuestion) {
+      setSearching(false);
+      return;
     }
-  }, [isOpen]);
+    setSearching(true);
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      const [notes, resources] = await Promise.allSettled([
+        api.notes.list.mutate({ page: 1, size: 20, type: -1, searchText: query, isArchived: null }),
+        api.attachments.list.query({ page: 1, size: 20, searchText: query.replace(/^#/, '') }),
+      ]);
+      if (!current) return;
+      const term = query.toLowerCase();
+      const settings = allSettings.filter(item => item.key !== 'all' &&
+        [item.title, t(item.title), ...item.keywords || []].some(text => text.toLowerCase().includes(term))).slice(0, 5);
+      setResults({
+        notes: notes.status === 'fulfilled' ? notes.value : [],
+        resources: resources.status === 'fulfilled' ? resources.value.filter(item => item.name !== '.folder') : [],
+        settings,
+      });
+      setFailed(notes.status === 'rejected');
+      setSearching(false);
+    }, 240);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [query, isAiQuestion, t]);
 
-  useEffect(() => {
-    blinkoStore.noteListFilterConfig.isUseAiQuery = store.isAiQuestion;
-  }, [store.isAiQuestion]);
-
-  // Create debounced search function - properly update search results after typing stops
-  const debouncedSearch = useRef(
-    _.debounce(async (query) => {
-      if (!query) {
-        store.searchResults = { notes: [], resources: [], settings: [], tags: [] };
-        store.isSearching = false;
-        return;
-      }
-      // 1. Store the search query in the store
-      blinkoStore.searchText = query;
-      blinkoStore.globalSearchTerm = query;
-
-      try {
-        // Ensure AI retrieval flag is in sync for this call
-        // Detect "@" prefix proactively to avoid timing issues with the effect
-        const isAiQuery = query.trim().startsWith('@') || store.isAiQuestion;
-        blinkoStore.noteListFilterConfig.isUseAiQuery = isAiQuery;
-
-        // 2. Search for notes using the API
-        // Set search text in the store and call the API through the store
-        blinkoStore.searchText = query;
-        // type: -1 means search all types (Memo, Note, Todo)
-        // isArchived: null means search both archived and non-archived
-        const notes = await blinkoStore.noteList.resetAndCall({ page: 1, size: 20, type: -1, isArchived: null });
-        // await blinkoStore.blinkoList.resetAndCall({ page: 1, size: 20 });
-        // 3. Search for resources using the API
-        const resources = await blinkoStore.resourceList.resetAndCall({
-          page: 1,
-          size: 20,
-          // Strip leading @/# so regular resource search still works with prefixes
-          searchText: query.replace(/^[@#]/, ''),
-          folder: undefined,
-        });
-
-        // 4. Search settings using the imported allSettings array
-        // Filter settings that match the search query
-        const matchingSettings = allSettings
-          .filter((setting) => setting.title.toLowerCase().includes(query.toLowerCase()) || setting.keywords?.some((kw) => kw.toLowerCase().includes(query.toLowerCase())))
-          .filter((setting) => setting.key !== 'all')
-          .slice(0, 5);
-
-        // 5. Update search results (filter out .folder placeholder files)
-        store.searchResults = {
-          notes: notes || [],
-          resources: (resources || []).filter(r => r.name !== '.folder'),
-          settings: matchingSettings,
-          tags: [],
-        };
-
-        blinkoStore.forceQuery++
-      } catch (error) {
-        console.error('Search error:', error);
-      } finally {
-        store.isSearching = false;
-      }
-    }, 300),
-  );
-
-  // Key handling
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      if (store.isAiQuestion) {
-        handleAiQuestion();
-      } else {
-        onOpenChange(false);
-      }
-    } else if (e.key === 'Escape') {
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
       onOpenChange(false);
+      return;
     }
+    if (event.key !== 'Enter' || !query) return;
+    event.preventDefault();
+    if (isAiQuestion) {
+      const question = query.slice(1).trim();
+      if (!question) return;
+      aiStore.newChatWithSuggestion(question);
+      navigate('/ai');
+    } else {
+      navigate('/?path=all&searchText=' + encodeURIComponent(query));
+    }
+    onOpenChange(false);
   };
 
-  // Navigation methods
   const navigateToNote = (note: Note) => {
     navigate(`/detail?id=${note.id}`);
     onOpenChange(false);
@@ -244,33 +147,14 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
     onOpenChange(false);
   };
 
-  const handleAiQuestion = () => {
-    if (!store.searchQuery) return;
-
-    // Prepare the AI prompt
-    const aiPrompt = store.searchQuery.startsWith('@') ? store.searchQuery.substring(1).trim() : store.searchQuery;
-
-    // Start a new AI chat with the question
-    aiStore.newChatWithSuggestion(aiPrompt);
-    navigate('/ai');
-    onOpenChange(false);
-  };
-
-  // Add a new navigation method for tags
-  const navigateToTag = (tagName: string) => {
-    navigate(`/?path=all&searchText=%23${encodeURIComponent(tagName)}`);
-    onOpenChange(false);
-  };
-
-  // Render search result items
   const renderNoteItem = (note: Note) => (
     <div key={note.id} className="flex gap-2 items-center p-2 hover:bg-default-100 rounded-md transition-colors">
-      <div
-        className="text-xs truncate w-full md:w-[80%] cursor-pointer"
+      <button type="button"
+        className="text-sm truncate w-full text-left cursor-pointer"
         onClick={() => navigateToNote(note)}
       >
-        <HighlightText text={note?.content?.substring(0, 60) || t('no-content')} searchTerm={store.searchQuery} />
-      </div>
+        <HighlightText text={note?.content?.substring(0, 60) || t('no-content')} searchTerm={searchQuery} />
+      </button>
       <div className="ml-auto hidden md:block" onClick={(e) => e.stopPropagation()}>
         <ConvertTypeButton
           blinkoItem={note}
@@ -307,15 +191,6 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
     </div>
   );
 
-  // Render tag item
-  const renderTagItem = (tag: Tag) => (
-    <div key={tag.id} className="flex gap-2 items-center p-2 hover:bg-default-100 rounded-md cursor-pointer transition-colors" onClick={() => navigateToTag(tag.name)}>
-      <div className="text-xs flex items-center gap-2">
-        <span className="text-primary">#{tag.name}</span>
-      </div>
-    </div>
-  );
-
   return (
     <Modal
       isOpen={isOpen}
@@ -347,13 +222,13 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
               ref={searchInputRef}
               aria-label="global-search"
               className={cn("mt-4", {
-                'input-highlight': store.isAiQuestion,
+                'input-highlight': isAiQuestion,
               })}
-              placeholder={t('search-or-ask-ai')}
-              value={store.searchQuery}
+              placeholder={hasModel ? t('search-or-ask-ai') : t('search-notes')}
+              value={searchQuery}
               onChange={(e) => {
                 const value = e.target.value;
-                store.setSearchQuery(value);
+                setSearchQuery(value);
               }}
               autoFocus
               onKeyDown={handleKeyDown}
@@ -361,7 +236,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                 <Icon
                   className=""
                   icon={
-                    store.isAiQuestion
+                    isAiQuestion
                       ? 'hugeicons:ai-beautify'
                       : 'lets-icons:search'
                   }
@@ -371,38 +246,40 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
               }
               endContent={
                 <div className="flex items-center gap-1">
-                  {store.searchQuery && (
+                  {searchQuery && (
                     <Button
                       isIconOnly
                       variant="light"
                       size="sm"
-                      onPress={() => store.setSearchQuery('')}
+                      onPress={() => setSearchQuery('')}
                       className="hover:text-danger transition-colors"
                     >
                       <Icon icon="ph:x-bold" width="16" height="16" />
                     </Button>
                   )}
-                  <Button
-                    isIconOnly
-                    variant="light"
-                    size="sm"
-                    onPress={() => store.toggleAiQuestion()}
-                    className={cn('hover:text-primary transition-colors', store.isAiQuestion && 'text-primary')}
+                  {hasModel && <Button
+                    isIconOnly variant="light" size="sm" aria-label={t('to-ask-ai')}
+                    onPress={() => {
+                      setSearchQuery(isAiQuestion ? searchQuery.slice(1) : '@' + searchQuery);
+                      searchInputRef.current?.focus();
+                    }}
+                    className={cn('hover:text-primary transition-colors', isAiQuestion && 'text-primary')}
                   >
-                    <Icon icon={store.isAiQuestion ? 'lets-icons:search' : 'hugeicons:ai-beautify'} width="20" height="20" />
-                  </Button>
+                    <Icon icon={isAiQuestion ? 'lets-icons:search' : 'hugeicons:ai-beautify'} width="20" height="20" />
+                  </Button>}
                 </div>
               }
             />
 
             {/* Search Results */}
-            {store.searchQuery && (
+            {query && !isAiQuestion && (
               <div className="mt-2">
-                <LoadingAndEmpty isLoading={store.isSearching} isEmpty={!store.hasResults} />
-                <ScrollArea className="max-h-[600px] md:max-h-[400px]" onBottom={() => { }}>
+                <LoadingAndEmpty isLoading={isSearching} isEmpty={!isSearching && !hasResults} isAbsolute={false}
+                  emptyMessage={failed ? t('operation-failed') : t('no-matching-notes')} />
+                <ScrollArea className="max-h-[min(48dvh,400px)]" onBottom={() => { }}>
                   <div className="flex flex-col gap-3 px-1">
                     {/* Notes section - only show if not in tag search mode */}
-                    {store.searchResults.notes.length > 0 && (
+                    {searchResults.notes.length > 0 && (
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center">
@@ -410,12 +287,12 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                             <h3 className="text-sm font-medium text-default-700">{t('note')}</h3>
                           </div>
                         </div>
-                        <div className="flex flex-col">{store.searchResults.notes.map(renderNoteItem)}</div>
+                        <div className="flex flex-col">{searchResults.notes.map(renderNoteItem)}</div>
                       </div>
                     )}
 
                     {/* Resources section - only show if not in tag search mode */}
-                    {store.searchResults.resources.length > 0 && (
+                    {searchResults.resources.length > 0 && (
                       <div className="flex flex-col gap-1">
                         <Divider className="my-2" />
                         <div className="flex items-center justify-between">
@@ -424,12 +301,12 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                             <h3 className="text-sm font-medium text-default-700">{t('resources')}</h3>
                           </div>
                         </div>
-                        <div className="flex flex-col">{store.searchResults.resources.map(renderResourceItem)}</div>
+                        <div className="flex flex-col">{searchResults.resources.map(renderResourceItem)}</div>
                       </div>
                     )}
 
                     {/* Settings section - only show if not in tag search mode */}
-                    {store.searchResults.settings.length > 0 && (
+                    {searchResults.settings.length > 0 && (
                       <div className="flex flex-col gap-1">
                         <Divider className="my-2" />
                         <div className="flex items-center justify-between">
@@ -438,7 +315,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                             <h3 className="text-sm font-medium text-default-700">{t('settings')}</h3>
                           </div>
                         </div>
-                        <div className="flex flex-col">{store.searchResults.settings.map(renderSettingItem)}</div>
+                        <div className="flex flex-col">{searchResults.settings.map(renderSettingItem)}</div>
                       </div>
                     )}
                   </div>
@@ -446,21 +323,8 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
               </div>
             )}
 
-            <div className="text-xs text-default-500 flex justify-between items-center">
-              <div>
-                {store.isAiQuestion ? (
-                  t('to-ask-ai')
-                ) : (
-                  <>
-                    {t('press-enter-to-select-first-result')} • <span className="text-primary">@</span> {t('to-ask-ai')} • <span className="text-primary">#</span> {t('to-search-tags')}
-                  </>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                <kbd className="px-2 py-1 bg-default-100 rounded text-default-600 text-xs">Ctrl</kbd>
-                <span>+</span>
-                <kbd className="px-2 py-1 bg-default-100 rounded text-default-600 text-xs">K</kbd>
-              </div>
+            <div className="text-xs text-default-500">
+              {isAiQuestion ? t('to-ask-ai') : t('search-enter')}
             </div>
           </div>
         </ModalBody>

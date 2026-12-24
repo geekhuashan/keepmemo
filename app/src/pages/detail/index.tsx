@@ -1,7 +1,6 @@
 import { ScrollArea } from "@/components/Common/ScrollArea";
 import { RootStore } from "@/store";
 import { BlinkoStore } from "@/store/blinkoStore";
-import { _ } from "@/lib/lodash";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -12,24 +11,26 @@ const Detail = observer(() => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const blinko = RootStore.Get(BlinkoStore);
+  const noteId = Number(searchParams.get('id'));
+  const note = blinko.noteDetail.value?.id === noteId ? blinko.noteDetail.value : undefined;
 
   useEffect(() => {
-    if (searchParams.get('id')) {
-      blinko.noteDetail.call({ id: Number(searchParams.get('id')) });
+    if (Number.isSafeInteger(noteId) && noteId > 0) {
+      blinko.noteDetail.call({ id: noteId });
     }
-  }, [location.pathname, searchParams.get('id'), blinko.updateTicker, blinko.forceQuery]);
+  }, [location.pathname, noteId, blinko.updateTicker, blinko.forceQuery]);
 
   return (
     <ScrollArea fixMobileTopBar>
       <div className="max-w-[800px] mx-auto p-4">
         <LoadingAndEmpty
           isLoading={blinko.noteDetail.loading.value}
-          isEmpty={!blinko.noteDetail.value}
+          isEmpty={!note}
         />
 
-        {blinko.noteDetail.value && (
+        {note && (
           <BlinkoCard
-            blinkoItem={blinko.noteDetail.value}
+            blinkoItem={note}
             defaultExpanded={false}
             glassEffect={false}
           />

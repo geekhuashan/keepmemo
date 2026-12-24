@@ -20,6 +20,8 @@ import { userCaller } from '../routerTrpc/_app';
 
 import { getAllPathTags } from '@server/lib/helper';
 import { commentWebhookInclude, sendCommentWebhook } from '@server/lib/commentWebhook';
+import { publicUnprotectedNote, readableReferenceNote } from '../lib/noteReferenceAccess';
+import { TRPCError } from '@trpc/server';
 import { LibSQLVector } from '@mastra/libsql';
 import { RuntimeContext } from "@mastra/core/di";
 
@@ -243,7 +245,9 @@ export class AiService {
     withTools,
     withRAG = true,
     withOnline = false,
+    includeUserName = true,
     systemPrompt,
+    signal,
     ctx,
   }: {
     question: string;
@@ -251,101 +255,88 @@ export class AiService {
     withTools?: boolean;
     withRAG?: boolean;
     withOnline?: boolean;
+    includeUserName?: boolean;
     systemPrompt?: string;
+    signal?: AbortSignal;
     ctx: Context;
   }) {
-    try {
-      console.log('completions');
+    // Fold all system context into a single agent instruction so that only ONE
+    // system message reaches the model. Some providers (e.g. Qwen/DashScope) reject
+    // multiple leading system messages with "System message must be at the beginning".
+    // See https://github.com/blinkospace/blinko/issues/1122
+    const historySystem = conversations
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content as string);
+    const cleanedConversations = conversations.filter((m) => m.role !== 'system');
 
-      // Fold all system context into a single agent instruction so that only ONE
-      // system message reaches the model. Some providers (e.g. Qwen/DashScope) reject
-      // multiple leading system messages with "System message must be at the beginning".
-      // See https://github.com/blinkospace/blinko/issues/1122
-      const historySystem = conversations
-        .filter((m) => m.role === 'system')
-        .map((m) => m.content as string);
-      const cleanedConversations = conversations.filter((m) => m.role !== 'system');
+    const accountId = Number(ctx.id);
+    const notes = withRAG ? (await AiModelFactory.queryVector(question, accountId)).notes : [];
+    const noteContext = notes.length ? `This is the note content:\n${notes.map(note => note.content).join('\n')}` : '';
 
-      let ragNote: any[] = [];
-      let ragNoteString = '';
-      if (withRAG) {
-        let { notes, aiContext } = await AiModelFactory.queryVector(question, Number(ctx.id));
-        ragNote = notes;
-        ragNoteString = `This is the note content ${ragNote.map((i) => i.content).join('\n')} ${aiContext}`;
-      }
+    const contextParts = [
+      ...historySystem,
+      includeUserName && `Current user name: ${ctx.name}`,
+      systemPrompt,
+      noteContext,
+    ].filter(Boolean);
 
-      const contextParts = [
-        ...historySystem,
-        `Current user name: ${ctx.name}`,
-        systemPrompt,
-        ragNoteString,
-      ].filter(Boolean);
-
-      cleanedConversations.push({
-        role: 'user',
-        content: question,
-      });
-      console.log(cleanedConversations, 'conversations');
-      const runtimeContext = new RuntimeContext();
-      runtimeContext.set('accountId', Number(ctx.id));
-      const agent = await AiModelFactory.BaseChatAgent({
-        withTools,
-        withOnlineSearch: withOnline,
-        extraInstructions: contextParts.join('\n\n'),
-      });
-      const result = await agent.stream(cleanedConversations, { runtimeContext });
-      return { result, notes: ragNote };
-    } catch (error) {
-      console.log(error);
-      throw new Error(error);
-    }
+    cleanedConversations.push({
+      role: 'user',
+      content: question,
+    });
+    const runtimeContext = new RuntimeContext();
+    runtimeContext.set('accountId', accountId);
+    const agent = await AiModelFactory.BaseChatAgent({
+      withTools,
+      withOnlineSearch: withOnline,
+      extraInstructions: contextParts.join('\n\n'),
+    });
+    const result = await agent.stream(cleanedConversations, { runtimeContext, abortSignal: signal });
+    return { result, notes };
   }
 
-  static async AIComment({ content, noteId }: { content: string; noteId: number }) {
-    try {
-      const note = await prisma.notes.findUnique({
-        where: { id: noteId },
-        select: { content: true, accountId: true },
-      });
-
-      if (!note) {
-        throw new Error('Note not found');
-      }
-
-      const agent = await AiModelFactory.CommentAgent();
-      const result = await agent.generate([
-        {
-          role: 'user',
-          content: content,
-        },
-        {
-          role: 'user',
-          content: `This is the note content: ${note.content}`,
-        },
-      ]);
-
-      const comment = await prisma.comments.create({
-        data: {
-          content: result.text.trim(),
-          noteId,
-          guestName: 'Blinko AI',
-          guestIP: '',
-          guestUA: '',
-        },
-        include: commentWebhookInclude,
-      });
-      sendCommentWebhook('comment.created', comment, {});
-      await CreateNotification({
-        accountId: note.accountId ?? 0,
-        title: 'comment-notification',
-        content: 'comment-notification',
-        type: NotificationType.COMMENT,
-      });
-      return comment;
-    } catch (error) {
-      console.log(error);
-      throw new Error(error);
+  static async AIComment(
+    { content, noteId }: { content: string; noteId: number },
+    ctx?: Pick<Context, 'id'> & { requiresTwoFactor?: boolean },
+  ) {
+    // Comments are allowed for public readers, owners and internal share recipients.
+    const readable = [publicUnprotectedNote()];
+    const accountId = Number(ctx?.id);
+    if (!ctx?.requiresTwoFactor && Number.isInteger(accountId) && accountId > 0 && accountId <= 2_147_483_647) {
+      readable.push(readableReferenceNote(accountId));
     }
+    const note = await prisma.notes.findFirst({
+      where: { id: noteId, OR: readable },
+      select: { content: true, accountId: true },
+    });
+    if (!note) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: 'You do not have permission to comment on this note' });
+    }
+
+    const agent = await AiModelFactory.CommentAgent();
+    const result = await agent.generate([
+      { role: 'user', content },
+      { role: 'user', content: `This is the note content: ${note.content}` },
+    ]);
+
+    const comment = await prisma.comments.create({
+      data: {
+        content: result.text.trim(),
+        noteId,
+        guestName: 'Blinko AI',
+        guestIP: '',
+        guestUA: '',
+      },
+      include: commentWebhookInclude,
+    });
+    sendCommentWebhook('comment.created', comment, {});
+    await CreateNotification({
+      accountId: note.accountId ?? 0,
+      title: 'comment-notification',
+      content: 'comment-notification',
+      type: NotificationType.COMMENT,
+    });
+    return comment;
   }
 
   static async postProcessNote({ noteId, ctx }: { noteId: number; ctx: Context }) {
@@ -602,7 +593,6 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
         }
       );
 
-      console.log(`Audio transcription completed for file: ${filePath},${transcription}`);
       return transcription?.toString() || '';
     } catch (error) {
       console.error('Error transcribing audio:', error);

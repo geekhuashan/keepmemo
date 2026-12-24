@@ -6,6 +6,25 @@ import { router, authProcedure } from "../middleware"
 import { prisma } from "../prisma"
 
 export const analyticsRouter = router({
+  // Use the viewer's calendar day, the same boundary as the feed's date filter.
+  captureStats: authProcedure
+    .input(z.object({ timeZone: z.string().min(1).max(80) }))
+    .query(async ({ ctx, input }) => {
+      const days = await prisma.$queryRaw<Array<{ date: string; count: number }>>`
+        SELECT to_char(timezone(${input.timeZone}, "createdAt"), 'YYYY-MM-DD') AS date,
+               count(*)::int AS count
+        FROM "notes"
+        WHERE "accountId" = ${Number(ctx.id)}
+          AND NOT "isRecycle" AND NOT "isArchived"
+        GROUP BY 1 ORDER BY 1 DESC
+      `;
+      return {
+        noteCount: days.reduce((total, day) => total + day.count, 0),
+        activeDays: days.length,
+        recent: days.slice(0, 112),
+      };
+    }),
+
   dailyNoteCount: authProcedure
     .meta({ openapi: { method: 'POST', path: '/v1/analytics/daily-note-count', summary: 'Query daily note count', protect: true, tags: ['Analytics'] } })
     .input(z.void())

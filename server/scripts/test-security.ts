@@ -7,6 +7,8 @@ const cwd = fileURLToPath(new URL("..", import.meta.url));
 for (const suite of [
   "policies",
   "attachment-binding",
+  "note-references",
+  "agentDraft",
   "file-urls",
   "exports",
   "file-storage",

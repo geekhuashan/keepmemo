@@ -368,12 +368,13 @@ export const BasicSetting = observer(() => {
       <Item
         leftContent={<></>}
         rightContent={
-          <Tooltip placement="bottom" content={t('logout')}>
-            <Button isIconOnly startContent={<Icon icon="hugeicons:logout-05" width="20" height="20" />} color='danger' onPress={async () => {
+          <Button variant="light" color="danger" startContent={<Icon icon="hugeicons:logout-05" width="20" height="20" />}
+            onPress={async () => {
               await signOut({ callbackUrl: '/signin' })
               eventBus.emit('user:signout')
-            }}></Button>
-          </Tooltip>
+            }}>
+            {t('logout')}
+          </Button>
         } />
     </CollapsibleCard>
   );

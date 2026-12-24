@@ -7,7 +7,7 @@ import { Agent, Mastra } from '@mastra/core';
 import { LanguageModelV1, EmbeddingModelV1 } from '@ai-sdk/provider';
 import { MarkdownTextSplitter, TokenTextSplitter } from '@langchain/textsplitters';
 import { embed } from 'ai';
-import { _ } from '@shared/lib/lodash';
+import { readableReferencePreviews } from '../lib/noteReferenceAccess';
 import { webSearchTool } from './tools/webSearch';
 import { webExtra } from './tools/webExtra';
 import { searchBlinkoTool } from './tools/searchBlinko';
@@ -66,6 +66,9 @@ export class AiModelFactory {
   }
 
   static async queryVector(query: string, accountId: number, _topK?: number) {
+    if (!Number.isInteger(accountId) || accountId <= 0 || accountId > 2_147_483_647) {
+      return { notes: [] };
+    }
     const { VectorStore, Embeddings } = await AiModelFactory.GetProvider();
     if (!Embeddings) {
       throw new Error("No embeddings model config")
@@ -83,60 +86,27 @@ export class AiModelFactory {
       queryVector: embedding,
       topK: topK,
     });
-    let filteredResults = result.filter(({ score }) => score >= embeddingMinScore);
+    const filteredResults = result.filter(({ score }) => score >= embeddingMinScore);
+    const ids = [...new Set(filteredResults.map(hit => Number(hit.metadata?.id))
+      .filter(id => Number.isInteger(id) && id > 0 && id <= 2_147_483_647))];
+    if (!ids.length) return { notes: [] };
 
-    const notes =
-      (
-        await prisma.notes.findMany({
-          where: {
-            accountId: accountId,
-            id: {
-              in: _.uniqWith(filteredResults.map((i) => Number(i.metadata?.id))).filter((i) => !!i) as number[],
-            },
-          },
-          include: {
-            tags: { include: { tag: true } },
-            attachments: {
-              orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-            },
-            references: {
-              select: {
-                toNoteId: true,
-                toNote: {
-                  select: {
-                    content: true,
-                    createdAt: true,
-                    updatedAt: true,
-                  },
-                },
-              },
-            },
-            referencedBy: {
-              select: {
-                fromNoteId: true,
-                fromNote: {
-                  select: {
-                    content: true,
-                    createdAt: true,
-                    updatedAt: true,
-                  },
-                },
-              },
-            },
-            _count: {
-              select: {
-                comments: true,
-                histories: true,
-              },
-            },
-          },
-        })
-      ).map((i) => {
-        return { ...i, score: filteredResults.find((t) => Number(t.metadata?.id) == i.id)?.score ?? 0 };
-      }) ?? [];
-
-    let aiContext = notes.map((i) => i.content + '\n') || '';
-    return { notes, aiContext: aiContext };
+    // The vector index supplies candidates. Authorization and text come from the notes query.
+    const notes = await prisma.notes.findMany({
+      where: { accountId, isRecycle: false, id: { in: ids } },
+      include: {
+        tags: { include: { tag: true } },
+        attachments: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
+        ...readableReferencePreviews(accountId),
+        _count: { select: { comments: true, histories: true } },
+      },
+    });
+    return {
+      notes: notes.map(note => ({
+        ...note,
+        score: filteredResults.find(hit => Number(hit.metadata?.id) === note.id)?.score ?? 0,
+      })),
+    };
   }
 
   static async rebuildVectorIndex({ vectorStore, isDelete = false }: { vectorStore: LibSQLVector; isDelete?: boolean }) {
@@ -416,7 +386,9 @@ export class AiModelFactory {
       "Always respond in the user's language.\n" +
       'Maintain a friendly and professional conversational tone.';
 
-    const baseInstructions = `Today is ${dayjs().format('YYYY-MM-DD HH:mm:ss')}\n` + globalConfig.globalPrompt || defaultInstructions;
+    const baseInstructions = globalConfig.globalPrompt
+      ? `Today is ${dayjs().format('YYYY-MM-DD HH:mm:ss')}\n${globalConfig.globalPrompt}`
+      : defaultInstructions;
     const instructions = extraInstructions ? `${baseInstructions}\n\n${extraInstructions}` : baseInstructions;
 
     const BlinkoAgent = new Agent({

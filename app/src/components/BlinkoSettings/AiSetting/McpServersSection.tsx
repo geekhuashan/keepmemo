@@ -391,7 +391,7 @@ const McpServerCard = observer(({ server }: { server: McpServer }) => {
 });
 
 // Parse mcp.json format (Cursor MCP config format)
-function parseMcpJson(jsonContent: string): Array<{
+type ImportedServer = {
   name: string;
   type: 'stdio' | 'sse' | 'streamable-http';
   command?: string;
@@ -399,14 +399,16 @@ function parseMcpJson(jsonContent: string): Array<{
   url?: string;
   headers?: Record<string, string>;
   env?: Record<string, string>;
-}> {
+};
+
+function parseMcpJson(jsonContent: string): ImportedServer[] {
   try {
     const config = JSON.parse(jsonContent);
     if (!config.mcpServers || typeof config.mcpServers !== 'object') {
       throw new Error('Invalid mcp.json format: missing mcpServers');
     }
 
-    const servers = [];
+    const servers: ImportedServer[] = [];
     for (const [name, serverConfig] of Object.entries(config.mcpServers)) {
       const config = serverConfig as any;
       
@@ -423,7 +425,7 @@ function parseMcpJson(jsonContent: string): Array<{
         // SSE or Streamable HTTP transport
         // Try to detect by URL or default to streamable-http
         const url = config.url;
-        const isSSE = url.includes('/sse') || url.endsWith('sse');
+        const isSSE = config.type === 'sse' || (!config.type && /\/sse\/?(?:[?#]|$)/.test(url));
         servers.push({
           name,
           type: isSSE ? 'sse' : ('streamable-http' as const),

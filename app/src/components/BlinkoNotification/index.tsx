@@ -58,18 +58,11 @@ export const BlinkoNotification = observer(() => {
   }));
 
   useEffect(() => {
-    if (user.isLogin) {
+    if (user.isLogin && blinko.isOnline) {
       store.unreadCount.call();
       store.notificationList.resetAndCall({});
     }
-  }, []);
-
-  useEffect(() => {
-    if (user.isLogin) {
-      store.unreadCount.call();
-      store.notificationList.resetAndCall({});
-    }
-  }, [blinko.updateTicker]);
+  }, [user.isLogin, blinko.isOnline, blinko.updateTicker]);
 
   if (store.unreadCount.value === 0 || blinko.config.value?.isHiddenNotification) {
     return null

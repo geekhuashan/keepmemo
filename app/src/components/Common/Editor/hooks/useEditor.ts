@@ -180,7 +180,7 @@ const renderAllVditorContent = (
 export const useEditorInit = (
   store: EditorStore,
   onChange: ((content: string) => void) | undefined,
-  onSend: (args: OnSendContentType) => Promise<any>,
+  onSend: (args: OnSendContentType) => Promise<void | boolean>,
   mode: 'create' | 'edit' | 'comment',
   originReference: number[] = [],
   content: string
@@ -396,7 +396,7 @@ export const useEditorInit = (
       customWysiwygToolbar: (type: TWYSISYGToolbar, element: HTMLElement) => {
         console.log(type, element)
       },
-      placeholder: mode === 'create' ? '#选择标签...' : t('i-have-a-new-idea'),
+      placeholder: mode === 'create' ? t('capture-placeholder') : t('i-have-a-new-idea'),
       i18n: {
         ...i18nEditor(t)
       },
@@ -486,7 +486,11 @@ export const useEditorInit = (
         // Apply theme class to editor for ABCJS and mindmap dark mode support
         applyThemeToEditor(mode, finalTheme);
 
-        isPc ? store.focus() : FocusEditorFixMobile()
+        // Keep the feed readable on touch tablets until the user taps the composer.
+        const inlineComposer = document.getElementById(`vditor-${mode}`)?.closest('.keepmemo-composer-shell');
+        if (inlineComposer && navigator.maxTouchPoints > 0) return;
+        if (isPc) store.focus();
+        else FocusEditorFixMobile();
       },
     });
     // Clear the effect
@@ -546,9 +550,10 @@ export const useEditorInit = (
   }, [blinko.config.value?.fontStyle, store.vditor]);
 
   useEffect(() => {
-    store.references = originReference
-    if (store.references.length > 0) {
-      store.noteListByIds.call({ ids: store.references })
+    store.references = [...originReference];
+    store.referenceBaselineIds = mode === 'edit' ? [...originReference] : undefined;
+    if (store.references.length > 0 && blinko.isOnline) {
+      void store.noteListByIds.call({ ids: [...store.references] }).catch(() => undefined);
     }
   }, []);
 

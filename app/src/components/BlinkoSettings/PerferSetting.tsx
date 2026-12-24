@@ -100,8 +100,8 @@ export const PerferSetting = observer(() => {
           options={base.routerList
             .filter(route => route.href === '/' || route.href.startsWith('/?path='))
             .map(route => ({
-              key: route.href === '/' ? 'blinko' : route.href.split('=')[1],
-              label: t(route.title)
+              key: route.title,
+              label: t(({ all: 'all-notes', notes: 'long-notes', blinko: 'quick-capture' })[route.title] || route.title)
             }))}
           onChange={async (value) => {
             await PromiseCall(api.config.update.mutate({

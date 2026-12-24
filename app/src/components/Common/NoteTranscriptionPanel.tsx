@@ -28,7 +28,7 @@ const isAudioAttachment = (attachment: Attachment) => {
   return type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|webm|flac|opus)$/i.test(name);
 };
 
-const getStatusLabel = (status: string, t: (key: string, fallback?: string) => string) => {
+const getStatusLabel = (status: string, t: (key: string, fallback: string) => string) => {
   if (status === 'completed') return t('transcription-completed', '已完成');
   if (status === 'failed') return t('transcription-failed', '失败');
   if (status === 'processing') return t('transcription-processing', '转录中');

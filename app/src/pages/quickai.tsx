@@ -69,20 +69,22 @@ const QuickAIPage = observer(() => {
     setIsSubmitting(true);
     
     const currentPrompt = aiStore.input.trim();
+    const sourceIds = aiStore.selectedSourceIds;
     
     try {
       if (isInTauri()) {
         // Use Tauri command to navigate main window to AI with prompt
-        await invoke('navigate_main_to_ai_with_prompt', { prompt: currentPrompt });
+        await invoke('navigate_main_to_ai_with_prompt', { prompt: currentPrompt, sourceIds });
         
         // Clear the input immediately
         aiStore.input = "";
-        
+        aiStore.referencesNotes = [];
+
         // Close the quick AI window
         await invoke('toggle_quickai_window');
       } else {
         // For web, start AI chat and navigate directly
-        await aiStore.newChatWithSuggestion(currentPrompt);
+        await aiStore.newChatWithSuggestion(currentPrompt, sourceIds);
         // Clear the input
         aiStore.input = "";
         navigate('/ai');

@@ -1,6 +1,6 @@
 import type { BlinkoStore } from '@/store/blinkoStore';
 
-const SEARCH_FILTER_QUERY_KEYS = ['searchText', 'tagId', 'withoutTag', 'withFile', 'withLink', 'hasTodo'] as const;
+const SEARCH_FILTER_QUERY_KEYS = ['searchText', 'tagId', 'withoutTag', 'withFile', 'withLink', 'hasTodo', 'isShare', 'from', 'to'] as const;
 
 export const clearSearchState = (blinkoStore: BlinkoStore) => {
   blinkoStore.searchText = '';
@@ -10,6 +10,9 @@ export const clearSearchState = (blinkoStore: BlinkoStore) => {
   blinkoStore.noteListFilterConfig.withFile = false;
   blinkoStore.noteListFilterConfig.withLink = false;
   blinkoStore.noteListFilterConfig.hasTodo = false;
+  blinkoStore.noteListFilterConfig.isShare = null;
+  blinkoStore.noteListFilterConfig.startDate = null;
+  blinkoStore.noteListFilterConfig.endDate = null;
 };
 
 export const getSearchWithClearedFilters = (searchParams: URLSearchParams) => {

@@ -124,11 +124,13 @@ export async function downloadFromLink(uri: string, filename?: string) {
     }
 }
 
-export async function setTauriTheme(theme: any) {
+export function keepMemoThemeColor(theme?: string) {
+    return theme === 'dark' ? '#161918' : '#f5f6f7';
+}
+
+export async function setTauriTheme(theme?: string) {
     if (isAndroid()) {
-        const lightColor = '#f8f8f8';
-        const darkColor = '#000000';
-        setStatusBarColor(theme === 'light' ? lightColor : darkColor);
+        await setStatusBarColor(keepMemoThemeColor(theme));
     } else if (isDesktop()) {
         try {
             await invoke('set_desktop_theme', { theme });

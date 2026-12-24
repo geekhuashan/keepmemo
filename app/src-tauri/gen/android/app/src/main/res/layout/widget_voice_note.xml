@@ -17,9 +17,9 @@
 
     <ImageView
         android:id="@+id/widget_logo"
-        android:layout_width="60dp"
-        android:layout_height="17dp"
-        android:src="@drawable/ic_blinko_logo"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:src="@mipmap/ic_launcher"
         android:contentDescription="KeepMemo logo"
         android:scaleType="fitCenter" />
 

@@ -1,18 +1,31 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
+import type { Prisma } from '@prisma/client';
 
 let notes: any[];
 let files: any[];
 let history: any[];
+type NoteReference = { fromNoteId: number; toNoteId: number };
+let references: NoteReference[];
 let writes: number;
 let beforeTransaction: (() => void) | undefined;
-const shares = [{ noteId: 30, accountId: 1, canEdit: true }];
+let inTransaction: boolean;
+let failReferenceInsert: boolean;
+const shares = [
+  { noteId: 30, accountId: 1, canEdit: true },
+  { noteId: 40, accountId: 1, canEdit: false },
+];
 const enrich = (file: any) => ({ ...file, note: notes.find(note => note.id === file.noteId) ?? null });
 function matches(row: any, where: any): boolean {
   return Object.entries(where).every(([key, value]: [string, any]) => {
     if (key === 'OR') return value.some((item: any) => matches(row, item));
     if (key === 'note') return !!row.note && matches(row.note, value);
+    if (key === 'toNote') {
+      const note = notes.find(note => note.id === row.toNoteId);
+      return !!note && matches(note, value);
+    }
     if (key === 'internalShares') return shares.some(share => share.noteId === row.id && matches(share, value.some));
     if (value && typeof value === 'object' && 'in' in value) return value.in.includes(row[key]);
+    if (value && typeof value === 'object' && 'notIn' in value) return !value.notIn.includes(row[key]);
     return row[key] === value;
   });
 }
@@ -49,13 +62,40 @@ const db: any = {
   },
   tagsToNote: { findMany: async () => [] },
   tag: { deleteMany: async () => ({ count: 0 }) },
-  noteReference: { findMany: async () => [] },
+  noteReference: {
+    createMany: async ({ data, skipDuplicates }: { data: NoteReference[]; skipDuplicates: boolean }) => {
+      expect(inTransaction).toBe(true);
+      if (failReferenceInsert) throw new Error('Fixture reference write failed');
+      const keys = data.map(ref => `${ref.fromNoteId}-${ref.toNoteId}`);
+      expect(new Set(keys).size).toBe(data.length);
+      for (const ref of data) {
+        if (skipDuplicates && references.some(existing => matches(existing, ref))) continue;
+        writes++;
+        references.push(ref);
+      }
+    },
+    deleteMany: async ({ where }: { where: Prisma.noteReferenceWhereInput }) => {
+      expect(inTransaction).toBe(true);
+      references = references.filter(ref => !matches(ref, where));
+    },
+  },
+  $queryRaw: async (sql: TemplateStringsArray, ids: Prisma.Sql, accountId: number, internalShare: Prisma.Sql) => {
+    expect(inTransaction).toBe(true);
+    expect(sql.join('')).toContain('"isRecycle" = false');
+    expect(internalShare.sql).toContain('"noteInternalShare"');
+    expect(internalShare.values).toEqual([accountId]);
+    return notes.filter(note => ids.values.includes(note.id) && !note.isRecycle && (
+      note.accountId === accountId || shares.some(share => share.noteId === note.id && share.accountId === accountId)
+    ));
+  },
   $transaction: async (fn: any) => {
     beforeTransaction?.();
     beforeTransaction = undefined;
-    const before = structuredClone({ notes, files, history });
+    const before = structuredClone({ notes, files, history, references });
+    inTransaction = true;
     try { return await fn(db); }
-    catch (error) { ({ notes, files, history } = before); throw error; }
+    catch (error) { ({ notes, files, history, references } = before); throw error; }
+    finally { inTransaction = false; }
   },
 };
 mock.module('../../prisma', () => ({ prisma: db }));
@@ -67,13 +107,14 @@ mock.module('../../aiServer/aiModelFactory', () => ({ AiModelFactory: {} }));
 const { noteRouter } = await import('../../routerTrpc/note');
 const caller = () => noteRouter.createCaller({ id: '1', sub: '1', name: 'owner', role: 'user' } as any);
 const inputFile = (path: string) => ({ path, name: 'image.png', size: 1, type: 'image/png' });
-const state = () => JSON.stringify({ notes, files, history });
+const state = () => JSON.stringify({ notes, files, history, references });
 
 beforeEach(() => {
   notes = [
-    { id: 10, accountId: 1, content: 'own note' },
-    { id: 20, accountId: 2, content: 'victim note' },
-    { id: 30, accountId: 3, content: 'shared target' },
+    { id: 10, accountId: 1, content: 'own note', isRecycle: false },
+    { id: 20, accountId: 2, content: 'victim note', isRecycle: false },
+    { id: 30, accountId: 3, content: 'shared target', isRecycle: false },
+    { id: 40, accountId: 3, content: 'read-only source', isRecycle: false },
   ];
   files = [
     { id: 1, accountId: 1, noteId: null, path: '/api/file/upload.png', name: 'upload.png', size: 1, type: 'image/png' },
@@ -83,8 +124,32 @@ beforeEach(() => {
     { id: 5, accountId: null, noteId: null, path: '/api/file/orphan.png', name: 'orphan.png', size: 1, type: 'image/png' },
   ];
   history = [];
+  references = [];
   writes = 0;
   beforeTransaction = undefined;
+  inTransaction = false;
+  failReferenceInsert = false;
+});
+
+test('a capture token can create text but cannot change notes, claim uploads, share or read references', async () => {
+  const { router } = await import('../../middleware');
+  const client = router({ notes: noteRouter }).createCaller({
+    id: '1', sub: '1', name: 'owner', role: 'superadmin', permissions: ['notes.upsert'],
+  } as any);
+  const before = state();
+  for (const data of [{ id: 10 }, { references: [10] }, { isShare: true }, { attachments: [inputFile('/api/file/upload.png')] }]) {
+    await expect(client.notes.upsert({ ...data, content: 'capture' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  }
+  await expect(client.notes.detail({ id: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(state()).toBe(before);
+  const saved = await client.notes.upsert({ content: 'plain text', type: 0 });
+  expect(saved).toMatchObject({ accountId: 1, content: 'plain text', isShare: false });
+});
+
+test('a delayed offline save must still match the account at delivery', async () => {
+  const offlineSave = { accountId: 2, requestId: 'f'.repeat(32) };
+  await expect(caller().upsert({ content: 'pending', offlineSave })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(writes).toBe(0);
 });
 
 test.each([undefined, 10])('foreign explicit attachment is rejected before any writes (target %s)', async id => {
@@ -163,4 +228,87 @@ test('concurrent movement of a still-owned upload fails the original binding che
   expect(JSON.stringify(notes)).toBe(originalNotes);
   expect(files[0].noteId).toBe(10);
   expect(files[0].accountId).toBe(1);
+});
+
+test.each([undefined, 10])('note upsert rejects private foreign references before writes (target %s)', async id => {
+  const before = state();
+  await expect(caller().upsert({ id, content: 'edited', type: 1, references: [20] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(state()).toBe(before);
+  expect(writes).toBe(0);
+});
+
+test('note upsert deduplicates owned and internally shared references', async () => {
+  const { id } = await caller().upsert({ content: 'new note', type: 1, references: [10, 40, 10, 40] });
+  expect(references).toEqual([{ fromNoteId: id, toNoteId: 10 }, { fromNoteId: id, toNoteId: 40 }]);
+  await caller().upsert({ id, content: 'revised note', references: [40, 40] });
+  expect(references).toEqual([{ fromNoteId: id, toNoteId: 40 }]);
+  await caller().upsert({ id, content: 'keep references' });
+  expect(references).toEqual([{ fromNoteId: id, toNoteId: 40 }]);
+  await caller().upsert({ id, content: 'remove references', references: [] });
+  expect(references).toEqual([]);
+});
+
+test('note upsert checks a source’s availability inside the write transaction', async () => {
+  beforeTransaction = () => { notes[0].isRecycle = true; };
+  await expect(caller().upsert({ content: 'new note', type: 1, references: [10] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(writes).toBe(0);
+  expect(references).toEqual([]);
+});
+
+test('shared editor can remove a visible reference while preserving hidden references', async () => {
+  notes.push({ id: 50, accountId: 1, content: 'trashed source', isRecycle: true });
+  references = [10, 20, 40, 50].map(toNoteId => ({ fromNoteId: 30, toNoteId }));
+
+  await caller().upsert({ id: 30, content: 'edited shared note', references: [40] });
+
+  expect(references).toEqual([20, 40, 50].map(toNoteId => ({ fromNoteId: 30, toNoteId })));
+  expect(notes.find(note => note.id === 30)?.content).toBe('edited shared note');
+});
+
+test('baseline preserves hidden, restored and concurrently added links on save and retry', async () => {
+  notes.push(...[50, 51, 52, 53].map(id => ({ id, accountId: 1, content: `source ${id}`, isRecycle: id === 50 })));
+  references = [10, 20, 50, 52, 53].map(toNoteId => ({ fromNoteId: 30, toNoteId }));
+  beforeTransaction = () => {
+    notes.find(note => note.id === 50).isRecycle = false;
+    notes.find(note => note.id === 52).isRecycle = true;
+    notes.find(note => note.id === 53).isRecycle = true;
+    references.push({ fromNoteId: 30, toNoteId: 51 });
+  };
+  const input = {
+    id: 30, content: 'edited shared note', references: [40, 40, 53], referenceBaselineIds: [10, 52, 53],
+  };
+  const expected = [20, 50, 52, 53, 51, 40].map(toNoteId => ({ fromNoteId: 30, toNoteId }));
+
+  await caller().upsert(input);
+  expect(references).toEqual(expected);
+  await caller().upsert(input);
+  expect(references).toEqual(expected);
+  expect(history).toHaveLength(1);
+});
+
+test('reference baseline does not grant permission to add sources or to edit a shared note', async () => {
+  await expect(caller().upsert({ id: 10, content: 'edit', references: [20], referenceBaselineIds: [] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await caller().upsert({ id: 10, content: 'edit', references: [20], referenceBaselineIds: [20] });
+  expect(references).toEqual([]);
+
+  references = [{ fromNoteId: 40, toNoteId: 10 }];
+  const before = state();
+  await expect(caller().upsert({ id: 40, content: 'edit', references: [], referenceBaselineIds: [10] })).rejects.toThrow('edit permission');
+  expect(state()).toBe(before);
+});
+
+test('a failed baseline write rolls back the edit, attachment binding and reference removal', async () => {
+  references = [{ fromNoteId: 30, toNoteId: 10 }];
+  const input = {
+    id: 30, content: 'edit', references: [40], referenceBaselineIds: [10], attachments: [inputFile('/api/file/upload.png')],
+  };
+  const before = state();
+  failReferenceInsert = true;
+  await expect(caller().upsert(input)).rejects.toThrow('Fixture reference write failed');
+  expect(state()).toBe(before);
+
+  failReferenceInsert = false;
+  await caller().upsert(input);
+  expect(references).toEqual([{ fromNoteId: 30, toNoteId: 40 }]);
+  expect(files[0].noteId).toBe(30);
 });

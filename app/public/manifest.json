@@ -38,6 +38,11 @@
       "type": "image/png"
     },
     {
+      "src": "/icons/Square192x192Logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
       "src": "/icons/Square284x284Logo.png",
       "sizes": "284x284",
       "type": "image/png"
@@ -47,11 +52,16 @@
       "sizes": "310x310",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ],
-  "theme_color": "#FFFFFF",
-  "background_color": "#FFFFFF",
+  "theme_color": "#f5f6f7",
+  "background_color": "#f5f6f7",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait"
+  "orientation": "any"
 }

@@ -314,9 +314,8 @@ export const userRouter = router({
       const token = await generateApiToken({
         id: user.id,
         name: user.name ?? '',
-        role: user.role,
-        permissions: ['notes.upsert', 'ai.completions', 'users.list', 'users.genTokenByUserId']
-      });
+        role: user.role
+      }, ['notes.upsert', 'ai.completions']);
 
       return { token };
     }),

@@ -3,6 +3,12 @@ import { initReactI18next } from 'react-i18next';
 
 import Backend from 'i18next-http-backend';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import dayjs from './dayjs';
+
+i18n.on('languageChanged', language => {
+  document.documentElement.lang = language;
+  dayjs.locale(language.startsWith('zh') ? 'zh' : language);
+});
 
 i18n
   // load translation using http -> see /public/locales (i.e. https://github.com/i18next/react-i18next/tree/master/example/react/public/locales)
@@ -23,7 +29,7 @@ i18n
       escapeValue: false, // not needed for react as it escapes by default
     },
     backend: {
-      loadPath: '/locales/{{lng}}/{{ns}}.json?v=keepmemo-20261222', // 翻译文件路径
+      loadPath: '/locales/{{lng}}/{{ns}}.json?v=keepmemo-1.8.10',
     },
     detection: {
       order: ['querystring', 'cookie', 'localStorage', 'navigator', 'htmlTag'],

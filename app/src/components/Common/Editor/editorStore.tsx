@@ -52,8 +52,10 @@ export class EditorStore {
   onChange: ((markdown: string) => void) | null = null
   mode: 'edit' | 'create' | 'comment' = 'edit'
   references: number[] = []
+  referenceBaselineIds?: number[];
   isShowSearch: boolean = false
-  onSend!: (args: OnSendContentType) => Promise<any>
+  onSend!: (args: OnSendContentType) => Promise<void | boolean>
+  sending = false;
   isFullscreen: boolean = false;
   noteType!: NoteType;
   currentTagLabel: string = ''
@@ -336,7 +338,13 @@ export class EditorStore {
 
   // ************************************* reference logic  start ************************************************************************************
   get currentReferences() {
-    return this.noteListByIds.value?.slice()?.sort((a, b) => this.references.indexOf(a.id) - this.references.indexOf(b.id))
+    return this.noteListByIds.value?.filter(note => !note.isRecycle && this.references.includes(note.id))
+      .sort((a, b) => this.references.indexOf(a.id) - this.references.indexOf(b.id));
+  }
+
+  get unresolvedReferenceIds() {
+    const resolved = this.currentReferences;
+    return this.references.filter(id => !resolved?.some(note => note.id === id));
   }
 
   noteListByIds = new PromiseState({
@@ -366,25 +374,34 @@ export class EditorStore {
   // ************************************* reference logic  end ************************************************************************************
 
   async handleSend() {
-    if (!this.canSend) return;
+    if (!this.canSend || this.sending || !this.onSend) return;
+    this.sending = true;
     try {
-      let content = this.vditor?.getValue() ?? ''
-      if (this.mode == 'create' && this.currentTagLabel != '') {
-        this.vditor?.insertValue(`\n\n${this.currentTagLabel} `)
-        this.onChange?.(this.vditor?.getValue() ?? '')
-      }
-      await this.onSend?.({
-        content: this.vditor?.getValue() ?? '',
+      const markdown = this.vditor?.getValue() ?? '';
+      const content = this.mode === 'create' && this.currentTagLabel
+        ? `${markdown}\n\n${this.currentTagLabel} ` : markdown;
+      const saved = await this.onSend({
+        content,
         files: this.files.map(i => ({ ...i, uploadPath: i.uploadPromise.value })),
         noteType: this.noteType,
-        references: this.references,
+        references: [...this.references],
+        referenceBaselineIds: this.referenceBaselineIds,
         metadata: this.metadata
       });
+      if (saved === false) {
+        if (this.references.length && this.blinko.isOnline) {
+          this.noteListByIds.value = undefined;
+          void this.noteListByIds.call({ ids: [...this.references] }).catch(() => undefined);
+        }
+        return;
+      }
       this.clearEditor();
       RootStore.Get(AiStore).isWriting = false;
       eventBus.emit('editor:setFullScreen', false);
-    } catch (error) {
-      console.error('Failed to send content:', error);
+    } catch {
+      RootStore.Get(ToastPlugin).error(i18n.t('operation-failed'));
+    } finally {
+      this.sending = false;
     }
   }
 
@@ -424,24 +441,6 @@ export class EditorStore {
       )
     }
     return showToolbar
-  }
-
-  adjustMobileEditorHeight = () => {
-    const editor = document.getElementsByClassName('vditor-reset')
-    try {
-      for (let i = 0; i < editor?.length; i++) {
-        //@ts-ignore
-        const editorHeight = window.innerHeight - 200
-        //@ts-ignore
-        if (editor[i].style.height > editorHeight) {
-          //@ts-ignore
-          editor[i].style!.height = `${editorHeight}px`
-        }
-        //@ts-ignore
-        editor[i].style!.maxHeight = `${editorHeight}px`
-        // }
-      }
-    } catch (error) { }
   }
 
   setFullscreen(value: boolean) {

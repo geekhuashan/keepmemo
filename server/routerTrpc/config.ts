@@ -35,6 +35,10 @@ export const getGlobalConfig = async ({ ctx, useAdmin = false }: { ctx?: Context
         return acc;
       }
     }
+    if (userId && item.key === 'mainModelId' && !item.userId) {
+      // Signed-in members can use the global model without receiving its configuration.
+      acc.hasMainModel = !!config.value;
+    }
     if (!isSuperAdmin && !item.userId) {
       return acc;
     }

@@ -72,6 +72,7 @@ export const AiConversactionList = observer(() => {
               className="flex-1 truncate max-w-[calc(100%-80px)] cursor-pointer"
               onClick={() => {
                 if (editingId !== null) return;
+                aiStore.referencesNotes = [];
                 aiStore.currentConversationId = item.id;
                 aiStore.currentConversation.call();
                 aiStore.isChatting = true;

@@ -24,6 +24,10 @@ import { useLocation } from "react-router-dom";
 import { ShowCommentDialog } from "../BlinkoCard/commentButton";
 import { useMediaQuery } from "usehooks-ts";
 import { FocusEditorFixMobile } from "@/components/Common/Editor/editorUtils";
+import copy from 'copy-to-clipboard';
+import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
+import { showNoteHistory } from '../BlinkoNoteHistory/HistoryButton';
+import { useAgent } from '../Agent/context';
 
 
 export const ShowEditTimeModel = (showExpired: boolean = false) => {
@@ -210,22 +214,7 @@ const handleSelectAll = () => {
   blinko.isMultiSelectMode = true
 
   const currentPath = new URLSearchParams(window.location.search).get('path');
-  let items: Array<{ id?: number | null }> | undefined;
-
-  if (currentPath === 'notes') {
-    items = blinko.noteOnlyList.value;
-  } else if (currentPath === 'todo') {
-    items = blinko.todoList.value;
-  } else if (currentPath === 'archived') {
-    items = blinko.archivedList.value;
-  } else if (currentPath === 'trash') {
-    items = blinko.trashList.value;
-  } else if (currentPath === 'all') {
-    items = blinko.noteList.value;
-  } else {
-    items = blinko.blinkoList.value;
-  }
-
+  const items = blinko.listForPath(currentPath).value;
   const ids = (items || [])
     .map(n => n.id)
     .filter((id): id is number => typeof id === 'number');
@@ -562,7 +551,9 @@ export const BlinkoRightClickMenu = observer(() => {
   </ContextMenu>
 })
 
-export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () => void, className: string }) => {
+export const LeftCickMenu = observer(({ onTrigger, className, agentNoteId }: { onTrigger: () => void, className: string, agentNoteId?: number }) => {
+  const { t } = useTranslation();
+  const agent = useAgent();
   const [isDetailPage, setIsDetailPage] = useState(false)
   const blinko = RootStore.Get(BlinkoStore)
   const pluginApi = RootStore.Get(PluginApiStore)
@@ -575,14 +566,32 @@ export const LeftCickMenu = observer(({ onTrigger, className }: { onTrigger: () 
 
   const disabledKeys = isDetailPage ? ['MutiSelectItem'] : []
 
-  return <Dropdown onOpenChange={e => onTrigger()}>
+  return <Dropdown onOpenChange={open => { if (open) onTrigger(); }}>
     <DropdownTrigger >
-      <div onClick={onTrigger} className={`${className} text-desc hover:text-primary cursor-pointer hover:scale-1.3 !transition-all`}>
-        <Icon icon="fluent:more-vertical-16-regular" width="16" height="16" />
-      </div>
+      <button type="button" aria-label={t('more')} onClick={e => e.stopPropagation()} className={className}>
+        <Icon icon="ri:more-fill" width="20" height="20" />
+      </button>
     </DropdownTrigger>
-    <DropdownMenu aria-label="Static Actions" disabledKeys={disabledKeys}>
+    <DropdownMenu aria-label={t('more')} disabledKeys={disabledKeys} className="max-h-[75dvh] overflow-y-auto">
       <DropdownItem key="EditItem" onPress={() => handleEdit(isDetailPage)}><EditItem /></DropdownItem>
+      {agentNoteId ? (
+        <DropdownItem key="agent" textValue={t('agent-hand-off')} onPress={() => agent.open('organize', [agentNoteId])}>
+          <div className="flex items-center gap-2 text-primary"><Icon icon="tabler:stars" width={20} height={20} />{t('agent-hand-off')}</div>
+        </DropdownItem>
+      ) : null}
+      <DropdownItem key="CopyItem" textValue={t('copy')} onPress={() => {
+        const note = blinko.curSelectedNote;
+        if (!note) return;
+        const text = [note.content, ...(note.attachments || []).map(file => getBlinkoEndpoint(file.path))].join('\n');
+        if (copy(text)) RootStore.Get(ToastPlugin).success(t('agent-copied'));
+      }}>
+        <div className="flex items-center gap-2"><Icon icon="tabler:copy" width={20} height={20} />{t('copy')}</div>
+      </DropdownItem>
+      {blinko.curSelectedNote?._count?.histories ? (
+        <DropdownItem key="History" textValue={t('View History Versions')} onPress={() => showNoteHistory(blinko.curSelectedNote!.id!)}>
+          <div className="flex items-center gap-2"><Icon icon="lucide:history" width={20} height={20} />{t('View History Versions')}</div>
+        </DropdownItem>
+      ) : null}
       {!isDetailPage ? (
         <>
           <DropdownItem key="MutiSelectItem" onPress={() => handleMultiSelect()}>

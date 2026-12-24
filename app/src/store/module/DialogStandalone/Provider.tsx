@@ -7,9 +7,10 @@ import { useMediaQuery } from "usehooks-ts";
 import { motion } from "motion/react";
 import { Icon } from '@/components/Common/Iconify/icons';
 import { CancelIcon } from "@/components/Common/Icons";
+import { useTranslation } from 'react-i18next';
 
-const CloseButton = ({ onClose }: { onClose: () => void }) => (
-  <motion.div
+const CloseButton = ({ onClose, label }: { onClose: () => void; label: string }) => (
+  <motion.button type="button" aria-label={label}
     onClick={onClose}
     className={`cursor-pointer absolute
     md:top-[-12px] md:right-[-12px] top-[-20px] right-[calc(50%-17.5px)] bg-background border-2 border-border z-[2002] text-foreground p-2 rounded-full
@@ -35,12 +36,13 @@ const CloseButton = ({ onClose }: { onClose: () => void }) => (
     >
       <CancelIcon className='primary-foreground !transition-all' />
     </motion.div>
-  </motion.div>
+  </motion.button>
 );
 
 
 
 const Dialog = observer(() => {
+  const { t } = useTranslation();
   const modal = RootStore.Get(DialogStandaloneStore);
   const isPc = useMediaQuery('(min-width: 768px)')
   const { className, classNames, isOpen, placement, title, size, content, isDismissable, onlyContent = false, noPadding = false, showOnlyContentCloseButton = false, transparent = false } = modal;
@@ -49,7 +51,7 @@ const Dialog = observer(() => {
   useHistoryBack({
     state: isOpen,
     onStateChange: () => modal.close(),
-    historyState: 'modal'
+    historyState: 'memoPreview'
   });
 
   const motionConfig = {
@@ -68,7 +70,7 @@ const Dialog = observer(() => {
         transition: { type: 'spring', bounce: 0.5, duration: 0.3 },
       },
     }
-  };
+  } as const;
 
   const containerClass = isPc
     ? "fixed inset-0 z-[2001] flex justify-center items-center pointer-events-none max-w-screen-2xl mx-auto left-0 right-0"
@@ -113,9 +115,12 @@ const Dialog = observer(() => {
             }
           }}
         />
-        <motion.div
+        <motion.div role="dialog" aria-modal="true" aria-label={title || t('detail')}
           className={`${containerClass} ${isPc ? modalSizeClass : ''} `}
           {...motionConfig}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && isDismissable) modal.close();
+          }}
           initial={{ opacity: 0, y: 100 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 100 }}
@@ -128,7 +133,7 @@ const Dialog = observer(() => {
               <div className="flex flex-col justify-between items-center p-4 gap-2">
                 <div className="flex gap-2 w-full items-center">
                   <div className="text-lg font-semibold">{title ?? ''}</div>
-                  <Button isIconOnly variant="light" onPress={() => modal.close()} className="ml-auto">
+                  <Button aria-label={t('close')} isIconOnly variant="light" onPress={() => modal.close()} className="ml-auto">
                     <Icon icon="tabler:x" width="16" height="16" />
                   </Button>
                 </div>
@@ -146,7 +151,7 @@ const Dialog = observer(() => {
               <div className="relative">
                 {
                   showOnlyContentCloseButton &&
-                  <CloseButton onClose={() => modal.close()} />
+                  <CloseButton label={t('close')} onClose={() => modal.close()} />
                 }
                 <div className="w-full" >
                   <Content />
@@ -199,10 +204,10 @@ const Dialog = observer(() => {
     >
       {
         onlyContent ?
-          <ModalContent className="max-h-screen overflow-visible relative" >
+          <ModalContent aria-label={title || t('detail')} className="max-h-screen overflow-visible relative" >
             {
               showOnlyContentCloseButton &&
-              <CloseButton onClose={() => modal.close()} />
+              <CloseButton label={t('close')} onClose={() => modal.close()} />
             }
             <Content />
           </ModalContent> :

@@ -18,7 +18,7 @@ import { ShowTwoFactorModal } from '@/components/Common/TwoFactorModal';
 import { ToastPlugin } from './module/Toast/Toast';
 import { StorageState } from './standard/StorageState';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
-import { isInTauri, setTauriTheme } from '@/lib/tauriHelper';
+import { isInTauri, keepMemoThemeColor, setTauriTheme } from '@/lib/tauriHelper';
 import { FontManager } from '@/lib/fontManager';
 
 export class UserStore implements Store {
@@ -189,9 +189,8 @@ export class UserStore implements Store {
   }
 
   updatePWAColor(theme: string) {
-    const themeColor = theme === 'dark' ? '#1C1C1E' : '#F8F8F8';
+    const themeColor = keepMemoThemeColor(theme);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
-    document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', themeColor);
   }
 
   updateAppTitle(customTitle?: string) {
@@ -275,31 +274,14 @@ export class UserStore implements Store {
     const darkElement = document.querySelector('.dark')
     const lightElement = document.querySelector('.light')
 
-    if (config?.themeColor && config?.themeForegroundColor) {
-      if (darkElement) {
-        //@ts-ignore
-        darkElement.style.setProperty('--primary', config.themeColor)
-        //@ts-ignore
-        darkElement.style.setProperty('--primary-foreground', config.themeForegroundColor)
-      }
-      if (lightElement) {
-        //@ts-ignore
-        lightElement.style.setProperty('--primary', config.themeColor)
-        //@ts-ignore
-        lightElement.style.setProperty('--primary-foreground', config.themeForegroundColor)
-      }
-    } else {
-      if (darkElement) {
-        //@ts-ignore
-        darkElement.style.setProperty('--primary', '#ef9875')
-        //@ts-ignore
-        darkElement.style.setProperty('--primary-foreground', '#241a16')
-      }
-      if (lightElement) {
-        //@ts-ignore
-        lightElement.style.setProperty('--primary', '#e47755')
-        //@ts-ignore
-        lightElement.style.setProperty('--primary-foreground', '#fffaf6')
+    for (const element of [darkElement, lightElement]) {
+      if (!(element instanceof HTMLElement)) continue;
+      if (config?.themeColor && config.themeForegroundColor) {
+        element.style.setProperty('--primary', config.themeColor);
+        element.style.setProperty('--primary-foreground', config.themeForegroundColor);
+      } else {
+        element.style.removeProperty('--primary');
+        element.style.removeProperty('--primary-foreground');
       }
     }
 

@@ -28,7 +28,9 @@ const getLinks = (useStream = false) => {
         fetch(url, options) {
           return fetch(url, {
             ...options,
-            signal: AbortSignal.timeout(5 * 60 * 1000) // 5 minutes
+            signal: options?.signal && AbortSignal.any
+              ? AbortSignal.any([options.signal, AbortSignal.timeout(5 * 60 * 1000)])
+              : options?.signal ?? AbortSignal.timeout(5 * 60 * 1000)
           });
         }
       });

@@ -1,221 +1,162 @@
-import { Icon } from '@/components/Common/Iconify/icons';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { observer } from 'mobx-react-lite';
-import { Button, ScrollShadow } from '@heroui/react';
+import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Common/Iconify/icons';
+import { TagListPanel } from '../Common/TagListPanel';
+import { useAgent } from '../Agent/context';
 import { RootStore } from '@/store';
 import { BaseStore } from '@/store/baseStore';
-import { SideBarItem } from './index';
-import { useTranslation } from 'react-i18next';
-import { useMediaQuery } from 'usehooks-ts';
-import { TagListPanel } from '../Common/TagListPanel';
-import { useEffect, useMemo, useState } from 'react';
-import { BlinkoStore } from '@/store/blinkoStore';
-import { useLocation, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { UserStore } from '@/store/user';
+import { BlinkoStore } from '@/store/blinkoStore';
+import { api } from '@/lib/trpc';
 import dayjs from '@/lib/dayjs';
 
 interface SidebarProps {
   onItemClick?: () => void;
 }
 
+type Stats = Awaited<ReturnType<typeof api.analytics.captureStats.query>>;
+
+const Activity = observer(({ today, onItemClick }: SidebarProps & { today: string }) => {
+  const { t, i18n } = useTranslation();
+  const blinko = RootStore.Get(BlinkoStore);
+  const user = RootStore.Get(UserStore);
+  const [params] = useSearchParams();
+  const [stats, setStats] = useState<Stats>();
+  const [hover, setHover] = useState('');
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  useEffect(() => {
+    if (!user.id || !blinko.isOnline) return;
+    let current = true;
+    api.analytics.captureStats.query({ timeZone }).then(value => {
+      if (current) setStats(value);
+    }).catch(() => { if (current) setStats(undefined); });
+    return () => { current = false; };
+  }, [user.id, blinko.isOnline, blinko.updateTicker, today, timeZone]);
+
+  const counts = new Map(stats?.recent.map(day => [day.date, day.count]));
+  const days = Array.from({ length: 112 }, (_, index) => dayjs(today).subtract(111 - index, 'day'));
+  const months = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: 'short' });
+  const tagCount = blinko.tagList.value?.pathTags.length;
+
+  return (
+    <div className="keepmemo-stats">
+      <Link to="/analytics" onClick={onItemClick} className="keepmemo-stat-strip" title={t('analytics')}>
+        <span><strong>{stats?.noteCount ?? '–'}</strong>{t('memo-count')}</span>
+        <span><strong>{tagCount ?? '–'}</strong>{t('tags')}</span>
+        <span><strong>{stats?.activeDays ?? '–'}</strong>{t('capture-days')}</span>
+      </Link>
+      <div className="keepmemo-activity-grid" aria-label={t('activity-calendar')} onMouseLeave={() => setHover('')}>
+        {days.map(day => {
+          const date = day.format('YYYY-MM-DD');
+          const count = counts.get(date) || 0;
+          if (!count) return <span key={date} title={date} onMouseEnter={() => setHover('')} />;
+          const label = t('activity-on-day', { date, count });
+          return (
+            <Link key={date} to={'/?path=all&from=' + date} aria-label={label} title={label}
+              data-level={Math.min(count, 4)} aria-current={params.get('from') === date ? 'date' : undefined}
+              onMouseEnter={() => setHover(label)} onFocus={() => setHover(label)} onBlur={() => setHover('')}
+              onClick={onItemClick} />
+          );
+        })}
+      </div>
+      <div className="keepmemo-activity-months">
+        {hover || days.filter((day, index) => index === 0 || day.date() === 1 && index > 12)
+          .map(day => <span key={day.format('YYYY-MM')}>{months.format(day.toDate())}</span>)}
+      </div>
+    </div>
+  );
+});
+
 export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
-  const isPc = useMediaQuery('(min-width: 768px)');
   const { t } = useTranslation();
   const base = RootStore.Get(BaseStore);
   const user = RootStore.Get(UserStore);
-  const navigate = useNavigate();
-  const blinkoStore = RootStore.Get(BlinkoStore);
+  const blinko = RootStore.Get(BlinkoStore);
   const location = useLocation();
   const [searchParams] = useSearchParams();
-
-  const routerInfo = {
-    pathname: location.pathname,
-    searchParams
-  };
-
-  const primaryRoutes = [...base.routerList]
-    .filter(i => !i.hiddenSidebar && ['blinko', 'notes', 'todo'].includes(i.title))
-    .sort((a, b) => ['notes', 'blinko', 'todo'].indexOf(a.title) - ['notes', 'blinko', 'todo'].indexOf(b.title));
-  const secondaryRoutes = base.routerList.filter(i => !i.hiddenSidebar && ['analytics', 'resources', 'archived'].includes(i.title));
-  const hasSecondaryRouteActive = secondaryRoutes.some(i => base.isSideBarActive(routerInfo, i));
-  const [showMoreRoutes, setShowMoreRoutes] = useState(hasSecondaryRouteActive);
-
-  const currentPath = searchParams.get('path');
-  const notes = currentPath === 'notes'
-    ? (blinkoStore.noteOnlyList.value ?? [])
-    : currentPath === 'todo'
-      ? (blinkoStore.todoList.value ?? [])
-      : currentPath === 'all'
-        ? (blinkoStore.noteList.value ?? [])
-        : currentPath === 'archived'
-          ? (blinkoStore.archivedList.value ?? [])
-          : currentPath === 'trash'
-            ? (blinkoStore.trashList.value ?? [])
-            : (blinkoStore.blinkoList.value ?? []);
-  const noteCount = notes.length;
-  const tagCount = blinkoStore.tagList.value?.pathTags?.length ?? 0;
-  const daysActive = useMemo(() => {
-    const firstNoteCreatedAt = [...notes, ...(blinkoStore.noteList.value ?? [])]
-      .map(note => note.createdAt)
-      .filter(Boolean)
-      .sort((a, b) => dayjs(a).valueOf() - dayjs(b).valueOf())[0];
-    const accountCreatedAt = firstNoteCreatedAt || user.userInfo.value?.createdAt;
-    return accountCreatedAt ? Math.max(1, dayjs().diff(dayjs(accountCreatedAt), 'day')) : 0;
-  }, [notes, blinkoStore.noteList.value, user.userInfo.value?.createdAt]);
-  const activityDays = useMemo(() => {
-    const dates = new Set(notes.map(note => dayjs(note.createdAt).format('YYYY-MM-DD')));
-    return Array.from({ length: 112 }, (_, index) => {
-      const date = dayjs().subtract(111 - index, 'day');
-      return {
-        key: date.format('YYYY-MM-DD'),
-        active: dates.has(date.format('YYYY-MM-DD')),
-      };
-    });
-  }, [notes]);
-
-  const extraRoutes = [
-    { title: 'daily-review', label: t('daily-review', '每日回顾'), href: '/review', icon: 'mingcute:sparkles-2-line' },
-    ...(base.routerList.some(route => route.title === 'AI')
-      ? [{ title: 'AI', label: t('AI', 'AI洞察'), href: '/ai', icon: 'hugeicons:ai-beautify' }]
-      : []),
-    { title: 'random-mode', label: t('random-mode', '随机漫游'), href: '/review', icon: 'tabler:cards' },
-  ];
+  const agent = useAgent();
+  const [today, setToday] = useState(() => dayjs().format('YYYY-MM-DD'));
+  const [more, setMore] = useState(false);
+  const drawer = !!onItemClick;
+  const collapsed = !drawer && base.isSidebarCollapsed;
+  const routerInfo = { pathname: location.pathname, searchParams };
+  const isToday = location.pathname === '/' && searchParams.get('from') === today && !searchParams.has('to');
+  const extraRoutes = base.routerList.filter(route => ['blinko', 'notes', 'analytics', 'resources', 'archived', 'trash', 'hub', 'AI'].includes(route.title));
+  const titles = { notes: t('long-notes'), blinko: t('quick-capture'), AI: t('agent-chat') };
+  const reviewCount = blinko.dailyReviewNoteList.value?.length;
+  const showReview = !blinko.config.value?.isCloseDailyReview;
+  const openMore = more || extraRoutes.some(route => base.isSideBarActive(routerInfo, route));
 
   useEffect(() => {
-    console.log('router.query');
-    if (!isPc) {
-      base.collapseSidebar();
-    }
-  }, [isPc]);
+    const rollover = window.setTimeout(() => setToday(dayjs().format('YYYY-MM-DD')),
+      dayjs().add(1, 'day').startOf('day').diff(dayjs()) + 200);
+    return () => window.clearTimeout(rollover);
+  }, [today]);
+
+  const navItem = (key: string, href: string, icon: string, label: string, active: boolean, count?: number) => (
+    <Link key={key} to={href} data-keepmemo-route={key} onClick={onItemClick} title={label}
+      className="keepmemo-nav-item" aria-label={label} aria-current={active ? 'page' : undefined}>
+      <Icon icon={icon} width={20} height={20} />
+      {!collapsed && <span>{label}</span>}
+      {!!count && !collapsed && <span className="keepmemo-counter">{count}</span>}
+    </Link>
+  );
 
   return (
-    <div
-      style={{ width: isPc ? `${base.sideBarWidth}px` : '100%' }}
-      className={`flex h-full flex-1 flex-col p-4 relative bg-background keepmemo-flomo-sidebar
-        ${base.isSidebarCollapsed ? 'keepmemo-sidebar-collapsed' : ''}
-        ${!base.isDragging ? '!transition-all duration-300' : 'transition-none'} 
-        group/sidebar`}
-    >
-      {!base.isSidebarCollapsed && (
-        <div
-          className={`absolute right-0 top-0 h-full w-2 cursor-col-resize z-49
-            ${base.isResizing ? 'bg-primary/40' : ''}`}
-          onMouseDown={base.startResizing}
-          onClick={(e) => e.stopPropagation()}
-          style={{ touchAction: 'none' }}
-        />
-      )}
-
-      <div className={`keepmemo-account-row ${base.isSidebarCollapsed ? 'keepmemo-account-row-collapsed' : ''}`}>
-        {base.isSidebarCollapsed ? (
-          <button className="keepmemo-collapsed-mark" type="button" onClick={base.toggleSidebar} aria-label="Expand sidebar">
-            <span className="keepmemo-brand-mark" aria-hidden="true" />
+    <aside style={{ width: drawer ? '100%' : base.sideBarWidth }}
+      className={`keepmemo-flomo-sidebar ${collapsed ? 'keepmemo-sidebar-collapsed' : ''}`}>
+      {!drawer && !collapsed && <div className="keepmemo-resize" onMouseDown={base.startResizing} />}
+      <div className="keepmemo-profile">
+        {collapsed ? (
+          <button type="button" onClick={base.toggleSidebar} aria-label={t('expand-sidebar')} title={t('expand-sidebar')}>
+            <img src="/logo.svg" alt="KeepMemo" width={34} height={34} />
           </button>
         ) : (
-          <div className="keepmemo-profile-summary">
-            <button
-              type="button"
-              className="keepmemo-profile-name"
-              onClick={() => {
-                navigate('/settings');
-                onItemClick?.();
-              }}
-            >
-              <span>{user.nickname || user.name || 'KeepMemo'}</span>
-              {user.isSuperAdmin && <span className="keepmemo-pro-badge">PRO</span>}
-            </button>
-            <Button
-              isIconOnly
-              variant="light"
-              className="keepmemo-sidebar-toggle opacity-0 group-hover/sidebar:opacity-100"
-              onPress={base.toggleSidebar}
-              aria-label="Collapse sidebar"
-            >
-              <Icon icon="mdi:chevron-left" width="18" height="18" />
-            </Button>
-          </div>
-        )}
-
-        {!base.isSidebarCollapsed && (
           <>
-            <div className="keepmemo-stat-strip" aria-label="KeepMemo statistics">
-              <div><strong>{noteCount}</strong><span>{t('notes', '笔记')}</span></div>
-              <div><strong>{tagCount}</strong><span>{t('tags', '标签')}</span></div>
-              <div><strong>{daysActive}</strong><span>{t('days', '天')}</span></div>
-            </div>
-            <div className="keepmemo-activity-card">
-              <div className="keepmemo-activity-grid" aria-label="Recent activity">
-                {activityDays.map(day => <span key={day.key} className={day.active ? 'is-active' : ''} title={day.key} />)}
-              </div>
-              <div className="keepmemo-activity-months"><span>{dayjs().subtract(3, 'month').format('M月')}</span><span>{dayjs().subtract(2, 'month').format('M月')}</span><span>{dayjs().subtract(1, 'month').format('M月')}</span></div>
-            </div>
+            <Link to="/settings" onClick={onItemClick}>
+              <img src="/logo.svg" alt="KeepMemo" width={34} height={34} />
+              <span>{user.nickname || user.name || 'KeepMemo'}</span>
+            </Link>
+            <button type="button" className="keepmemo-icon" onClick={onItemClick || base.toggleSidebar}
+              aria-label={drawer ? t('close') : t('collapse-sidebar')}>
+              <Icon icon={drawer ? 'tabler:x' : 'tabler:chevron-left'} width={18} height={18} />
+            </button>
           </>
         )}
       </div>
-
-      <ScrollShadow className="-mr-[16px] mt-[-5px] h-full max-h-full pr-6 hide-scrollbar keepmemo-nav-scroll">
-        <div className={`flex flex-col gap-1 mt-4 font-semibold ${base.isSidebarCollapsed ? 'items-center gap-4' : ''}`}>
-          {primaryRoutes.map((i) => (
-              <Link
-                key={i.title}
-                to={i.href}
-                data-keepmemo-route={i.title}
-                onClick={() => {
-                  base.currentRouter = i;
-                  onItemClick?.();
-                }}
-                className={`flex items-center gap-1 group ${SideBarItem} ${base.isSideBarActive(routerInfo, i) ? '!bg-primary/10 !text-primary' : ''}`}
-              >
-                <Icon className={`${base.isSidebarCollapsed ? 'mx-auto' : ''}`} icon={i.icon} width="20" height="20" />
-                {!base.isSidebarCollapsed && <span className="!transition-all">{i.title === 'blinko' ? t('today') : i.title === 'notes' ? t('all-notes') : t(i.title)}</span>}
-              </Link>
-          ))}
-          {!base.isSidebarCollapsed && extraRoutes.map(route => (
-            <Link
-              key={route.title}
-              to={route.href}
-              data-keepmemo-extra-route={route.title}
-              onClick={() => {
-                onItemClick?.();
-              }}
-              className="flex items-center gap-2 group keepmemo-extra-route"
-            >
-              <Icon icon={route.icon} width="20" height="20" />
-              <span>{route.label}</span>
-              {route.title === 'AI' && <span className="keepmemo-new-badge">NEW</span>}
-            </Link>
-          ))}
-          {!base.isSidebarCollapsed && secondaryRoutes.length > 0 && (
+      <div className="keepmemo-nav-scroll">
+        {!collapsed && <Activity today={today} onItemClick={onItemClick} />}
+        <nav>
+          {navItem('all', '/', 'ri:file-list-3-line', t('all-notes'),
+            location.pathname === '/' && !isToday && !searchParams.has('tagId') && ['all', null].includes(searchParams.get('path')))}
+          {navItem('today', '/?path=all&from=' + today, 'ri:calendar-check-line', t('today'), isToday)}
+          {navItem('todo', '/?path=todo', 'tabler:list-check', t('todo'), searchParams.get('path') === 'todo')}
+          {showReview && navItem('review', '/review', 'tabler:cards', t('daily-review'), location.pathname === '/review', reviewCount)}
+          <button type="button" className="keepmemo-nav-item" data-keepmemo-route="agent" title={t('agent-title')}
+            onClick={() => { onItemClick?.(); agent.open(); }}>
+            <Icon icon="tabler:stars" width={20} height={20} />
+            {!collapsed && <span>{t('agent-title')}</span>}
+            {agent.pending > 0 && <span className="keepmemo-counter">{agent.pending}</span>}
+          </button>
+          {!collapsed && (
             <>
-              <button
-                type="button"
-                className="keepmemo-more-toggle"
-                aria-expanded={showMoreRoutes || hasSecondaryRouteActive}
-                onClick={() => setShowMoreRoutes(value => !value)}
-              >
+              <button className="keepmemo-nav-item keepmemo-more-toggle" type="button" aria-expanded={openMore}
+                onClick={() => setMore(value => !value)}>
+                <Icon icon="ri:more-fill" width={20} height={20} />
                 <span>{t('more')}</span>
-                <Icon icon={showMoreRoutes || hasSecondaryRouteActive ? 'mdi:chevron-up' : 'mdi:chevron-down'} width="16" height="16" />
+                <Icon className="ml-auto" icon={openMore ? 'mdi:chevron-up' : 'mdi:chevron-down'} width={16} height={16} />
               </button>
-              {(showMoreRoutes || hasSecondaryRouteActive) && secondaryRoutes.map(i => (
-                <Link
-                  key={i.title}
-                  to={i.href}
-                  data-keepmemo-route={i.title}
-                  onClick={() => {
-                    base.currentRouter = i;
-                    onItemClick?.();
-                  }}
-                  className={`flex items-center gap-1 group ${SideBarItem} ${base.isSideBarActive(routerInfo, i) ? '!bg-primary/10 !text-primary' : ''}`}
-                >
-                  <Icon className={`${base.isSidebarCollapsed ? 'mx-auto' : ''}`} icon={i.icon} width="20" height="20" />
-                  <span className="!transition-all">{t(i.title)}</span>
-                </Link>
-              ))}
+              {openMore && extraRoutes.map(route =>
+                navItem(route.title, route.href, route.icon, titles[route.title] || t(route.title), base.isSideBarActive(routerInfo, route)))}
             </>
           )}
-          {!base.isSidebarCollapsed && blinkoStore.tagList.value?.listTags.length != 0 && blinkoStore.tagList.value?.listTags && <TagListPanel />}
-        </div>
-      </ScrollShadow>
-
-    </div>
+        </nav>
+        {!collapsed && !!blinko.tagList.value?.listTags.length && <TagListPanel />}
+      </div>
+      {navItem('settings', '/settings', 'tabler:settings', t('settings'), location.pathname === '/settings')}
+    </aside>
   );
 });

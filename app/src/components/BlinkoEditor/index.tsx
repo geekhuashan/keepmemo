@@ -21,6 +21,7 @@ type IProps = {
 export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDialog, withoutOutline, initialData, showTopToolbar = false }: IProps) => {
   const isCreateMode = mode == 'create'
   const blinko = RootStore.Get(BlinkoStore)
+  const editedNoteId = isCreateMode ? undefined : blinko.curSelectedNote?.id;
   const editorRef = useRef<any>(null)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -32,7 +33,7 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
         try {
           const local = blinko.createContentStorage.value
           const blinkoContent = blinko.noteContent
-          return local?.content != '' ? local?.content : blinkoContent
+          return local?.content || blinkoContent
         } catch (error) {
           return ''
         }
@@ -41,7 +42,7 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
           if (!blinko.curSelectedNote) return '';
           const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
           const blinkoContent = blinko.curSelectedNote?.content ?? ''
-          return local?.content != '' ? (local?.content ?? blinkoContent) : blinkoContent
+          return local?.content ?? blinkoContent
         } catch (error) {
           return ''
         }
@@ -94,19 +95,15 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
   useEffect(() => {
     blinko.isCreateMode = mode == 'create'
     if (mode == 'create') {
-      if (isInDialog) {
-        document.documentElement.style.setProperty('--min-editor-height', `50vh`)
-      }
       const local = blinko.createContentStorage.value
       if (local && local.content != '') {
         blinko.noteContent = local.content
       }
     } else {
-      document.documentElement.style.setProperty('--min-editor-height', `unset`)
       try {
         if (!blinko.curSelectedNote) return;
         const local = blinko.editContentStorage.list?.find(i => Number(i.id) == Number(blinko.curSelectedNote!.id))
-        if (local && local?.content != '') {
+        if (local) {
           blinko.curSelectedNote.content = local.content
         }
       } catch (error) {
@@ -118,10 +115,11 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
   // Use Tauri hotkey hook
 
 
-  return <div className={`h-full flex flex-col ${isCreateMode ? 'keepmemo-flomo-composer' : ''} ${withoutOutline ? '' : ''}`} ref={editorRef} id='global-editor' data-tauri-drag-region onClick={() => {
+  return <div className={`h-full flex flex-col ${isCreateMode ? 'keepmemo-flomo-composer' : ''} ${isInDialog ? 'keepmemo-compose-dialog' : ''}`} ref={editorRef} id='global-editor' data-tauri-drag-region onClick={() => {
     blinko.isCreateMode = mode == 'create'
   }}>
     <Editor
+      key={editedNoteId ?? mode}
       mode={mode}
       originFiles={store.files}
       originReference={!isCreateMode ? blinko.curSelectedNote?.references?.map(i => i.toNoteId) : []}
@@ -146,14 +144,20 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
       bottomSlot={
         !isCreateMode && blinko.curSelectedNote?.createdAt
           ? <div className='text-xs text-desc'>{dayjs(blinko.curSelectedNote.createdAt).format("YYYY-MM-DD hh:mm:ss")}</div>
-          : null
+          : undefined
       }
-      onSend={async ({ files, references, noteType, metadata }) => {
+      onSend={async ({ content, files, references, referenceBaselineIds, noteType, metadata }) => {
+        const attachments = files.map(file => ({ name: file.name, path: file.uploadPath, size: file.size, type: file.type }));
         if (isCreateMode) {
-          console.log("createMode", files, references, noteType, metadata)
-          //@ts-ignore
-          await blinko.upsertNote.call({ type: noteType, references, refresh: false, content: blinko.noteContent, attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }), metadata })
+          const saved = await blinko.upsertNote.call({
+            type: noteType, references, refresh: false, content, metadata, clearEditorOnCreate: false,
+            //@ts-ignore Upload binding only needs the attachment fields sent to the API.
+            attachments,
+          });
+          if (!saved?.id) return false;
+          blinko.noteContent = '';
           blinko.createAttachmentsStorage.clear()
+          blinko.createContentStorage.value = { content: '' };
           blinko.createContentStorage.clear()
           if (blinko.noteTypeDefault == NoteType.NOTE && searchParams.get('path') != 'notes') {
             await navigate('/?path=notes')
@@ -165,27 +169,20 @@ export const BlinkoEditor = observer(({ mode, onSended, onHeightChange, isInDial
           }
           blinko.updateTicker++
         } else {
-          if (!blinko.curSelectedNote) return;
-          await blinko.upsertNote.call({
-            id: blinko.curSelectedNote.id,
+          if (!editedNoteId) return false;
+          const saved = await blinko.upsertNote.call({
+            id: editedNoteId,
             type: noteType,
-            //@ts-ignore
-            content: blinko.curSelectedNote.content,
-            //@ts-ignore
-            attachments: files.map(i => { return { name: i.name, path: i.uploadPath, size: i.size, type: i.type } }),
+            content,
+            //@ts-ignore Upload binding only needs the attachment fields sent to the API.
+            attachments,
             references,
+            referenceBaselineIds,
             metadata,
-            refresh: true // Ensure list is refreshed after update
-          })
-          try {
-            const index = blinko.editAttachmentsStorage.list?.findIndex(i => i.id == blinko.curSelectedNote!.id)
-            if (index != -1) {
-              blinko.editAttachmentsStorage.remove(index)
-              blinko.editContentStorage.remove(index)
-            }
-          } catch (error) {
-            console.error(error)
-          }
+          });
+          if (!saved?.id) return false;
+          blinko.editAttachmentsStorage.removeByFind(item => Number(item.id) === editedNoteId);
+          blinko.editContentStorage.removeByFind(item => Number(item.id) === editedNoteId);
         }
         onSended?.()
       }} />

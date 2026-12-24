@@ -178,7 +178,11 @@ pub fn toggle_quickai_window<R: tauri::Runtime>(app: AppHandle<R>) -> Result<(),
 }
 
 #[tauri::command]
-pub fn navigate_main_to_ai_with_prompt<R: tauri::Runtime>(app: AppHandle<R>, prompt: String) -> Result<(), String> {
+pub fn navigate_main_to_ai_with_prompt<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    prompt: String,
+    source_ids: Option<Vec<i32>>,
+) -> Result<(), String> {
     // Show and focus main window
     let main_window = match app.get_webview_window("main") {
         Some(window) => window,
@@ -195,8 +199,12 @@ pub fn navigate_main_to_ai_with_prompt<R: tauri::Runtime>(app: AppHandle<R>, pro
         eprintln!("Failed to focus main window: {}", e);
     }
 
-    // Emit event to main window with the AI prompt
-    if let Err(e) = main_window.emit("navigate-to-ai-with-prompt", prompt) {
+    // Preserve the string event for prompts without references.
+    let payload = match source_ids {
+        Some(ids) if !ids.is_empty() => serde_json::json!({ "prompt": prompt, "sourceIds": ids }),
+        _ => serde_json::Value::String(prompt),
+    };
+    if let Err(e) = main_window.emit("navigate-to-ai-with-prompt", payload) {
         return Err(format!("Failed to emit navigation event: {}", e));
     }
 

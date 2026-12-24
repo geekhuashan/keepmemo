@@ -10,6 +10,10 @@ KeepMemo is an open-source, self-hosted notebook for capturing thoughts, voice, 
 
 The Chinese display name is **先记着**. The product is designed around a simple habit. Put the thought somewhere safe first, then let the agent help with the structure later.
 
+## Organize notes with an agent
+
+Use the menu on a note or select up to eight notes at once. Choose a configured model or assign the task to an external MCP client. That client polls for work. In the inbox, ask a follow-up, edit the reply, or save it as a new note or checklist linked to its sources. [Connection and review guide](./docs/agent-actions.md)
+
 ## What we are building
 
 - Quick capture for text, voice, images, links, and files

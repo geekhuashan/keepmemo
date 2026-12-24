@@ -4,7 +4,7 @@ import { Button, Popover, PopoverTrigger, PopoverContent } from "@heroui/react";
 import { ScrollArea } from "../Common/ScrollArea";
 import { motion, AnimatePresence } from "framer-motion";
 import { MarkdownRender } from "../Common/MarkdownRender";
-import { AiStore, AssisantMessageMetadata } from "@/store/aiStore";
+import { AiStore, AssisantMessageMetadata, messageSourceIds } from "@/store/aiStore";
 import { RootStore } from "@/store";
 import { useEffect, useRef, useCallback, memo, useState } from "react";
 import { BlinkoCard, BlinkoItem } from "../BlinkoCard";
@@ -20,6 +20,7 @@ import { Textarea } from "@heroui/react";
 import { DialogStore } from "@/store/module/Dialog";
 import { api } from '@/lib/trpc';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
+import { Link } from 'react-router-dom';
 
 const EditMessageContent = ({ initialContent, onConfirm }: {
   initialContent: string;
@@ -65,8 +66,9 @@ const EditMessageContent = ({ initialContent, onConfirm }: {
   );
 };
 
-const UserMessage = memo(({ content, time, id, onEdit, shareMode = false }: {
+const UserMessage = memo(({ content, time, id, onEdit, sourceIds, shareMode = false }: {
   content: string;
+  sourceIds: number[];
   time: string;
   id?: number;
   onEdit?: (id: number, content: string) => void;
@@ -85,6 +87,15 @@ const UserMessage = memo(({ content, time, id, onEdit, shareMode = false }: {
         {content}
       </div>
 
+      {!shareMode && !!sourceIds.length && (
+        <div className="ml-auto flex flex-wrap gap-2">
+          {sourceIds.map(noteId => (
+            <Link className="km-chat-source" key={noteId} to={'/detail?id=' + noteId}>
+              <Icon icon="ph:link" width={14} height={14} />{i18n.t('note')} #{noteId}
+            </Link>
+          ))}
+        </div>
+      )}
       {!!id && !shareMode && (
         <div className={`${isMobile ? 'opacity-70' : 'opacity-0 group-hover:opacity-100'} transition-opacity duration-200 ml-auto mb-2`}>
           <div className="flex gap-2 backdrop-blur-sm rounded-full p-1 items-center">
@@ -179,7 +190,8 @@ const AiMessage = memo(({ content, withoutAnimation = false, withStreamAnimation
                     }}
                     onClick={() => {
                       RootStore.Get(BlinkoStore).upsertNote.call({
-                        content: content,
+                        content,
+                        references: messageSourceIds(metadata),
                         type: NoteType.BLINKO,
                       })
                     }}
@@ -195,7 +207,8 @@ const AiMessage = memo(({ content, withoutAnimation = false, withStreamAnimation
                     }}
                     onClick={() => {
                       RootStore.Get(BlinkoStore).upsertNote.call({
-                        content: content,
+                        content,
+                        references: messageSourceIds(metadata),
                         type: NoteType.NOTE
                       })
                     }}
@@ -453,9 +466,9 @@ export const BlinkoChatBox = observer(({ shareMode = false }: { shareMode?: bool
     >
 
       {/* Mobile top spacing */}
-      {isMobile && <div className="h-16"></div>}
+      {isMobile && shareMode && <div className="h-16"></div>}
 
-      <div className="flex flex-col p-0 md:p-2 relative min-h-full w-[95%] md:w-[78%] mx-auto">
+      <div className={`flex flex-col p-0 md:p-2 relative min-h-full mx-auto ${shareMode ? 'w-[95%] md:w-[78%]' : 'w-full'}`}>
         {/* Flex spacer */}
         <div className="flex-grow" />
 
@@ -486,6 +499,7 @@ export const BlinkoChatBox = observer(({ shareMode = false }: { shareMode?: bool
                   time={item.createdAt.toLocaleString()}
                   id={item.id}
                   onEdit={handleEditMessage}
+                  sourceIds={messageSourceIds(item.metadata)}
                   shareMode={shareMode}
                 />
               ) : item.role == 'assistant' ? (

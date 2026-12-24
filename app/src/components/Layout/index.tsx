@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Badge } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { UserStore } from '@/store/user';
 import { observer } from 'mobx-react-lite';
@@ -10,7 +9,7 @@ import { BaseStore } from '@/store/baseStore';
 import { ScrollArea } from '../Common/ScrollArea';
 import { BlinkoRightClickMenu } from '@/components/BlinkoRightClickMenu';
 import { useMediaQuery } from 'usehooks-ts';
-import { push as Menu } from 'react-burger-menu';
+import { slide as Menu } from 'react-burger-menu';
 import { eventBus } from '@/lib/event';
 import AiWritePop from '../Common/PopoverFloat/aiWritePop';
 import { Sidebar } from './Sidebar';
@@ -23,195 +22,148 @@ import { ToastPlugin } from '@/store/module/Toast/Toast';
 import { BarSearchInput } from './BarSearchInput';
 import { BlinkoNotification } from '@/components/BlinkoNotification';
 import { AiStore } from '@/store/aiStore';
-import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { getSearchWithClearedFilters } from '@/lib/searchFilters';
+import dayjs from '@/lib/dayjs';
+import { AgentHost } from '@/components/Agent';
 
 export const SideBarItem = 'p-2 flex flex-row items-center cursor-pointer gap-2 hover:bg-hover rounded-xl !transition-all';
 
-export const getFixedHeaderBackground = () => {
-  if (document?.documentElement?.classList?.contains('dark')) {
-    return '#00000080';
+export const getFixedHeaderBackground = () => document.documentElement.classList.contains('dark') ? '#161819ed' : '#ffffffed';
+
+const PageTitle = observer(() => {
+  const { t } = useTranslation();
+  const blinko = RootStore.Get(BlinkoStore);
+  const base = RootStore.Get(BaseStore);
+  const { pathname } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const feed = pathname === '/';
+  const trash = feed && params.get('path') === 'trash';
+  const from = params.get('from');
+  const to = params.get('to');
+  const tag = blinko.tagList.value?.falttenTags.find(item => item.id === Number(params.get('tagId')));
+  const filtered = feed && getSearchWithClearedFilters(params) !== (params.size ? '?' + params.toString() : '');
+  let title = t(base.currentTitle || 'all-notes');
+
+  if (pathname === '/ai') title = RootStore.Get(AiStore).currentConversation.value?.title || title;
+  if (filtered) {
+    if (params.has('searchText')) title = '“' + params.get('searchText') + '”';
+    else if (tag) title = '#' + tag.name;
+    else if (from && to && from !== to) title = from + ' – ' + to;
+    else if (from) title = from === dayjs().format('YYYY-MM-DD') ? t('today') : from;
+    else title = t('filtered-notes');
   }
-  return '#ffffff80';
-};
+
+  if (feed && blinko.isMultiSelectMode) {
+    return (
+      <div className="keepmemo-page-title">
+        <h1 aria-live="polite">{t('selection-count', { count: blinko.curMultiSelectIds.length })}</h1>
+        <button className="keepmemo-icon" aria-label={t('cancel')} onClick={() => blinko.onMultiSelectRest()}>
+          <Icon icon="tabler:x" width={17} height={17} />
+        </button>
+      </div>
+    );
+  }
+
+  const emptyTrash = () => showTipsDialog({
+    size: 'sm',
+    title: t('empty-trash'),
+    content: t('empty-trash-confirm'),
+    onConfirm: async () => {
+      await RootStore.Get(ToastPlugin).promise(api.notes.clearRecycleBin.mutate(), {
+        loading: t('in-progress'),
+        success: <b>{t('your-changes-have-been-saved')}</b>,
+        error: <b>{t('operation-failed')}</b>,
+      });
+      blinko.updateTicker++;
+      RootStore.Get(DialogStandaloneStore).close();
+    },
+  });
+
+  return (
+    <div className="keepmemo-page-title">
+      <h1 title={title}>{title}</h1>
+      {filtered ? (
+        <button className="keepmemo-icon" aria-label={t('clear-filters')} title={t('clear-filters')}
+          onClick={() => setParams(getSearchWithClearedFilters(params))}>
+          <Icon icon="tabler:x" width={17} height={17} />
+        </button>
+      ) : feed && (
+        <button className={trash ? 'keepmemo-icon text-danger' : 'keepmemo-icon keepmemo-refresh'}
+          aria-label={trash ? t('empty-trash') : t('refresh')} title={trash ? t('empty-trash') : t('refresh')}
+          onClick={trash ? emptyTrash : () => { blinko.updateTicker++; }}>
+          <Icon icon={trash ? 'mingcute:delete-2-line' : 'fluent:arrow-sync-12-filled'} width={17} height={17} />
+        </button>
+      )}
+      {!base.isOnline && <span className="text-warning text-xs">{t('offline-status')}</span>}
+    </div>
+  );
+});
 
 export const CommonLayout = observer(({ children, header }: { children?: React.ReactNode; header?: React.ReactNode }) => {
-  const [isClient, setClient] = useState(false);
-  const [isOpen, setisOpen] = useState(false);
-
+  const [isOpen, setOpen] = useState(false);
   const isPc = useMediaQuery('(min-width: 768px)');
   const { t } = useTranslation();
   const user = RootStore.Get(UserStore);
-  const blinkoStore = RootStore.Get(BlinkoStore);
+  const navigate = useNavigate();
+  const blinko = RootStore.Get(BlinkoStore);
   const base = RootStore.Get(BaseStore);
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
-  blinkoStore.use();
+  const { pathname } = useLocation();
+  const feed = pathname === '/';
+  const centered = feed || pathname === '/detail' || pathname === '/review' || pathname === '/ai';
+  blinko.use();
   user.use();
   base.useInitApp();
 
-
   useEffect(() => {
-    if (isPc) setisOpen(false);
+    const close = () => setOpen(false);
+    if (isPc) close();
+    eventBus.on('close-sidebar', close);
+    return () => { eventBus.off('close-sidebar', close); };
   }, [isPc]);
 
-  useEffect(() => {
-    setClient(true);
-    eventBus.on('close-sidebar', () => {
-      setisOpen(false);
-    });
-  }, []);
+  if (['/signin', '/quicknote', '/quickai', '/quicktool', '/signup', '/api-doc', '/editor', '/oauth-callback'].includes(pathname)
+    || pathname.includes('/share') || pathname.includes('/ai-share')) return <>{children}</>;
 
-
-  if (!isClient) return <></>;
-
-  if (
-    location.pathname == '/signin' ||
-    location.pathname == '/quicknote' ||
-    location.pathname == '/quickai' ||
-    location.pathname == '/quicktool' ||
-    location.pathname == '/signup' ||
-    location.pathname == '/api-doc' ||
-    location.pathname.includes('/share') ||
-    location.pathname == '/editor' ||
-    location.pathname == '/oauth-callback' ||
-    location.pathname.includes('/ai-share')
-  ) {
-    return <>{children}</>;
-  }
-
+  const width = blinko.config.value?.maxHomePageWidth;
   return (
-    <div className={`flex w-full h-mobile-full overflow-x-hidden keepmemo-flomo-shell`} id="outer-container">
-      <AiWritePop />
-
-      <Menu style={{
-        bmMenuWrap: {
-          transition: 'all .3s'
-        }
-      }} disableAutoFocus onClose={() => setisOpen(false)} onOpen={setisOpen} isOpen={isOpen} pageWrapId={'page-wrap'} outerContainerId={'outer-container'}>
-        <Sidebar onItemClick={() => setisOpen(false)} />
-      </Menu>
-
-      {isPc && <Sidebar />}
-
-      <main
-        id="page-wrap"
-        className={`flex-1 min-w-0 !transition-all duration-300 overflow-y-hidden w-full flex-col gap-y-1 bg-secondbackground keepmemo-flomo-main`}
-      >
-        {/* nav bar  */}
-        <header
-          className="blinko-mobile-header keepmemo-flomo-header relative flex md:h-16 md:min-h-16 h-14 min-h-14 items-center justify-between gap-2 px-2 md:px:4 pt-2 md:pb-2 overflow-hidden"
-          style={!isPc ? {
-            position: 'fixed',
-            top: 0,
-            borderRadius:'0 0 12px 12px',
-            zIndex: 11,
-            width: '100%',
-            background: getFixedHeaderBackground(),
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)'
-          } : undefined}
-        >
-          {/* <div className="hidden md:block absolute bottom-[20%] right-[5%] z-[0] h-[350px] w-[350px] overflow-hidden blur-3xl ">
-            <div className="w-full h-[100%] bg-[#9936e6] opacity-20" style={{ clipPath: 'circle(50% at 50% 50%)' }} />
-          </div> */}
-          <div className="flex max-w-full items-center gap-2 md:p-2 w-full z-[1]">
-            {!isPc && (
-              <Button isIconOnly className="flex" size="sm" variant="light" onPress={() => setisOpen(!isOpen)}>
-                <Icon className="text-default-500" height={24} icon="solar:hamburger-menu-outline" width={24} />
-              </Button>
+    <AgentHost key={user.id}>
+      <div id="outer-container" className={`h-mobile-full keepmemo-flomo-shell ${centered ? 'keepmemo-centered' : ''} ${feed ? 'keepmemo-feed-page' : ''}`}
+        style={{ '--memo-width': width ? width + 'px' : undefined, '--sidebar-width': base.sideBarWidth + 'px' } as React.CSSProperties}>
+        <AiWritePop />
+        {isPc ? <Sidebar /> : (
+          <Menu disableAutoFocus isOpen={isOpen} onClose={() => setOpen(false)} width="min(320px, 88vw)"
+            customBurgerIcon={false} customCrossIcon={false}>
+            <Sidebar onItemClick={() => setOpen(false)} />
+          </Menu>
+        )}
+        <main id="page-wrap" className="keepmemo-flomo-main">
+          <header className="blinko-mobile-header keepmemo-flomo-header">
+            {pathname === '/detail' ? (
+              <button type="button" className="keepmemo-icon" aria-label={t('back')} title={t('back')}
+                onClick={() => window.history.state?.idx > 0 || window.history.state?.usr?.fromAgent ? navigate(-1) : navigate('/', { replace: true })}>
+                <Icon icon="tabler:chevron-left" width={23} height={23} />
+              </button>
+            ) : !isPc && (
+              <button type="button" className="keepmemo-icon" onClick={() => setOpen(true)} aria-label={t('open-sidebar')}>
+                <Icon height={23} icon="solar:hamburger-menu-outline" width={23} />
+              </button>
             )}
-            <div className="flex flex-1 items-center justify-between">
-              <div className="flex items-center gap-2 keepmemo-page-title-wrap">
-                <div className="w-[4px] h-[16px] bg-primary rounded-xl hidden md:block" />
-                <div className="flex flex-row items-center gap-1 keepmemo-page-title">
-                  <div className="font-black select-none">
-                    {location.pathname == '/ai'
-                      ? !!RootStore.Get(AiStore).currentConversation.value?.title
-                        ? RootStore.Get(AiStore).currentConversation.value?.title
-                        : t(base.currentTitle)
-                      : location.pathname === '/' && !searchParams.get('path')
-                        ? t('today')
-                        : t(base.currentTitle)}
-                  </div>
-                  {searchParams.get('path') != 'trash' ? (
-                    <Icon
-                      className="cursor-pointer hover:rotate-180 !transition-all hidden md:block"
-                      onClick={() => {
-                        blinkoStore.refreshData();
-                        blinkoStore.updateTicker++;
-                      }}
-                      icon="fluent:arrow-sync-12-filled"
-                      width="20"
-                      height="20"
-                    />
-                  ) : (
-                    <Icon
-                      className="cursor-pointer !transition-all text-red-500"
-                      onClick={() => {
-                        showTipsDialog({
-                          size: 'sm',
-                          title: t('confirm-to-delete'),
-                          content: t('this-operation-removes-the-associated-label-and-cannot-be-restored-please-confirm'),
-                          onConfirm: async () => {
-                            await RootStore.Get(ToastPlugin).promise(api.notes.clearRecycleBin.mutate(), {
-                              loading: t('in-progress'),
-                              success: <b>{t('your-changes-have-been-saved')}</b>,
-                              error: <b>{t('operation-failed')}</b>,
-                            });
-                            blinkoStore.refreshData();
-                            RootStore.Get(DialogStandaloneStore).close();
-                          },
-                        });
-                      }}
-                      icon="mingcute:delete-2-line"
-                      width="20"
-                      height="20"
-                    />
-                  )}
-                </div>
-                {!base.isOnline && (
-                  <Badge color="warning" variant="flat" className="animate-pulse">
-                    <div className="flex text-sm items-center gap-1 text-yellow-500">
-                      <span>{t('offline-status')}</span>
-                    </div>
-                  </Badge>
-                )}
-              </div>
-              <div className="flex items-center justify-center gap-2 md:gap-4 w-auto ">
-                <BarSearchInput isPc={isPc} />
-                <FilterPop />
-                {!blinkoStore.config.value?.isCloseDailyReview && <Badge size="sm" className="shrink-0" content={blinkoStore.dailyReviewNoteList.value?.length} color="warning">
-                  <Link to="/review">
-                    <Button
-                      as="a"
-                      className="mt-[2px]"
-                      isIconOnly
-                      size="sm"
-                      variant="light"
-                    >
-                      <Icon className="cursor-pointer text-default-600" icon="tabler:bulb" width="24" height="24" />
-                    </Button>
-                  </Link>
-                </Badge>}
-                <BlinkoNotification />
-              </div>
+            <PageTitle />
+            <div className="keepmemo-header-actions">
+              <BarSearchInput isPc={isPc} />
+              {feed && <FilterPop />}
+              <BlinkoNotification />
             </div>
-          </div>
-          {header}
-        </header>
-
-
-
-        {/* backdrop  pt-6 -mt-6 to fix the editor tooltip position */}
-        <ScrollArea onBottom={() => { }} className={`${isPc ? 'h-[calc(100%_-_70px)]' : 'h-full'} !overflow-y-auto overflow-x-hidden mt-[-4px] keepmemo-flomo-scroll`}>
-          <div className="relative flex h-full w-full flex-col rounded-medium layout-container">
-            {children}
-          </div>
-        </ScrollArea>
-
-        <MobileNavBar onItemClick={() => setisOpen(false)} />
-        <BlinkoRightClickMenu />
-      </main>
-    </div>
+            {header}
+          </header>
+          <ScrollArea className="keepmemo-flomo-scroll">
+            <div className="relative flex h-full w-full flex-col layout-container">{children}</div>
+          </ScrollArea>
+          {!isPc && <MobileNavBar />}
+          <BlinkoRightClickMenu />
+        </main>
+      </div>
+    </AgentHost>
   );
 });

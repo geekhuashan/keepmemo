@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import TreeView, { flattenTree } from "react-accessible-treeview";
 import { observer } from "mobx-react-lite";
 import { RootStore } from "@/store";
@@ -17,7 +17,7 @@ import { useMediaQuery } from "usehooks-ts";
 import { eventBus } from "@/lib/event";
 import { DialogStore } from "@/store/module/Dialog";
 import { AiStore } from "@/store/aiStore";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 const Emoji = ({ icon }: { icon: string }) => {
   return <>
@@ -88,10 +88,9 @@ export const TagListPanel = observer(() => {
   const isSelected = (id) => {
     return blinko.noteListFilterConfig.tagId == id && searchParams.get('path') == 'all'
   }
-  useEffect(() => { }, [blinko.noteListFilterConfig.tagId])
   return (
     <>
-      <div className="keepmemo-tags-heading ml-2 my-2 text-xs font-bold text-primary">{t('tags', 'Tags')}</div>
+      <div className="keepmemo-tags-heading">{t('tags', 'Tags')}</div>
       <TreeView
         className="mb-4"
         data={flattenTree({
@@ -113,16 +112,18 @@ export const TagListPanel = observer(() => {
           handleSelect,
         }) => (
           <div {...getNodeProps()} style={{ paddingLeft: 20 * (level - 1) + 6 }} >
-            <div className={`${SideBarItem}relative group ${(isSelected(element.id)) ? '!bg-primary !text-primary-foreground' : ''}`}
+            <div aria-current={isSelected(element.id) ? 'page' : undefined}
+              className={`${SideBarItem} relative group keepmemo-tag-row`}
               onClick={e => {
+                if ((e.target as HTMLElement).closest('[data-tag-menu]')) return;
                 //@ts-ignore
                 base.currentRouter = blinko.allTagRouter
-                blinko.updateTagFilter(Number(element.id))
-                navigate('/?path=all&tagId=' + element.id, { replace: true })
+                if (!isPc) eventBus.emit('close-sidebar')
+                navigate('/?path=all&tagId=' + element.id)
               }}
             >
               {isBranch ? (
-                <div className="flex items-center justify-center h-[24px]">
+                <div className="flex items-center justify-center h-[24px] tag-branch">
                   <div className="flex items-center justify-center group-hover:opacity-100 opacity-0 w-0 h-0 group-hover:w-[24px] group-hover:h-[24px] !transition-all" >
                     {isExpanded ?
                       <Icon icon="gravity-ui:caret-down" className="!transition-all" width="20" height="20" />
@@ -150,7 +151,7 @@ export const TagListPanel = observer(() => {
               </div>
               <Dropdown>
                 <DropdownTrigger>
-                  <div className="ml-auto group-hover:opacity-100 opacity-0 !transition-all group-hover:translate-x-0 translate-x-2">
+                  <div data-tag-menu className="ml-auto md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
                     <Icon icon="ri:more-fill" width="20" height="20" />
                   </div>
                 </DropdownTrigger>
@@ -168,7 +169,7 @@ export const TagListPanel = observer(() => {
                       </div>
                     </DropdownItem> : <></>
                   }
-                  <DropdownItem key="aiEmoji" onPress={async () => {
+                  <DropdownItem key="customIcon" onPress={async () => {
                     if (!isPc) {
                       eventBus.emit('close-sidebar')
                     }

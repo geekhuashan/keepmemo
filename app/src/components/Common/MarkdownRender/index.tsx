@@ -15,47 +15,38 @@ import { LinkPreview } from './LinkPreview';
 import { ImageWrapper } from './ImageWrapper';
 import { ListItem } from './ListItem';
 import { TableWrapper } from './TableWrapper';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import remarkTaskList from 'remark-task-list';
 import { Skeleton } from '@heroui/react';
 import { MermaidWrapper } from './MermaidWrapper';
 import { MarkmapWrapper } from './MarkmapWrapper';
 import { EchartsWrapper } from './EchartsWrapper';
 
-const HighlightTags = observer(({ text, }: { text: any }) => {
+function HighlightTags({ text, readOnly }: { text: string; readOnly?: boolean }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  if (!text) return text
-  try {
-    const decodedText = text.replace(/&nbsp;/g, ' ');
-    const lines = decodedText?.split("\n");
-    return lines.map((line, lineIndex) => {
-      const parts = line.split(/\s+/);
-      const processedParts = parts.map((part, index) => {
-        if (part.startsWith('#') && part.length > 1 && part.match(helper.regex.isContainHashTag)) {
-          const isShareMode = location.pathname.includes('share')
-          if (isShareMode) return <span key={`${lineIndex}-${index}`} className={`w-fit select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all`}>{part + " "}</span>
-          return (
-            <span key={`${lineIndex}-${index}`}
-              className={`select-none blinko-tag px-1 font-bold cursor-pointer hover:opacity-80 !transition-all ${isShareMode ? 'pointer-events-none' : ''}`}
-              onClick={async () => {
-                if (isShareMode) return;
-                navigate(`/?path=all&searchText=${encodeURIComponent(part)}`);
-                RootStore.Get(BlinkoStore).forceQuery++
-              }}>
-              {part + " "}
-            </span>
-          );
-        } else {
-          return part + " ";
-        }
-      });
-      return [...processedParts, <br key={`br-${lineIndex}`} />];
-    });
-  } catch (e) {
-    return text
-  }
-});
+  const shared = readOnly || location.pathname.includes('share');
+  return text.replace(/&nbsp;/g, ' ').split(/(\n|[^\S\n]+)/).map((part, index) => {
+    if (part === '\n') return <br key={index} />;
+    if (!part.startsWith('#') || part.length < 2 || !part.match(helper.regex.isContainHashTag)) return part;
+    if (shared) return <span className="blinko-tag" key={index}>{part}</span>;
+    return (
+      <Link key={index} className="blinko-tag hover:opacity-80" to={`/?path=all&searchText=${encodeURIComponent(part)}`}
+        onClick={event => {
+          event.stopPropagation();
+          RootStore.Get(BlinkoStore).forceQuery++;
+        }}>
+        {part}
+      </Link>
+    );
+  });
+}
+
+function highlightText(children: React.ReactNode, readOnly?: boolean) {
+  return React.Children.map(children, child => typeof child === 'string' && child.trim() && /#|\n|&nbsp;/.test(child)
+    ? <HighlightTags text={child} readOnly={readOnly} />
+    : child
+  );
+}
 
 const Table = ({ children }: { children: React.ReactNode }) => {
   return <div className="table-container">{children}</div>;
@@ -156,7 +147,7 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
                   );
                 }
               }
-              return <p><HighlightTags text={children} /></p>;
+              return <p>{highlightText(children, isShareMode)}</p>;
             },
             code: ({ node, className, children, ...props }) => {
               const match = /language-(\w+)/.exec(className || '');
@@ -186,18 +177,20 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
             },
             li: ({ node, children, className }) => {
               const isTaskListItem = className?.includes('task-list-item');
+              const body = highlightText(children, isShareMode);
               if (isTaskListItem && onChange && !isShareMode) {
                 return (
                   <ListItem
+                    node={node}
                     content={content}
                     onChange={onChange}
                     className={className}
                   >
-                    {children}
+                    {body}
                   </ListItem>
                 );
               }
-              return <li className={className}>{children}</li>;
+              return <li className={className}>{body}</li>;
             },
             img: ImageWrapper,
             table: TableWrapper
@@ -216,4 +209,4 @@ export const StreamingCodeBlock = observer(({ markdown }: { markdown: string }) 
       {markdown}
     </ReactMarkdown>
   );
-}); 
+});

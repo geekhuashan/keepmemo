@@ -1,88 +1,37 @@
+import { Link, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { observer } from 'mobx-react-lite';
+import { RootStore } from '@/store';
+import { BlinkoStore } from '@/store/blinkoStore';
 import { Icon } from '@/components/Common/Iconify/icons';
-import { observer } from "mobx-react-lite";
-import { RootStore } from "@/store";
-import { BaseStore } from "@/store/baseStore";
-import { BlinkoStore } from "@/store/blinkoStore";
-import { getFixedHeaderBackground, SideBarItem } from "./index";
-import { useTranslation } from "react-i18next";
-import { useSwiper } from "@/lib/hooks";
-import { motion } from "framer-motion";
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { BlinkoAddButton } from '../BlinkoAddButton';
+import { useAgent } from '../Agent/context';
 
-interface MobileNavBarProps {
-  onItemClick?: () => void;
-}
-
-export const MobileNavBar = observer(({ onItemClick }: MobileNavBarProps) => {
-  const base = RootStore.Get(BaseStore);
+export const MobileNavBar = observer(() => {
   const { t } = useTranslation();
-  const blinkoStore = RootStore.Get(BlinkoStore);
-  const isVisible = useSwiper();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
-
-  if (blinkoStore.config.value?.isHiddenMobileBar) {
-    return null;
-  }
-
-  const routerInfo = {
-    pathname: location.pathname,
-    searchParams
-  };
-
-  // Get all visible items for mobile, including those that might be hidden in sidebar
-  // Make sure to include items even if they have hiddenSidebar=true but hiddenMobile=false
-  const mobileItems = base.routerList.filter(i => !i.hiddenMobile);
+  const blinko = RootStore.Get(BlinkoStore);
+  const { pathname, search } = useLocation();
+  const agent = useAgent();
+  const review = !blinko.config.value?.isCloseDailyReview;
+  const secondaryActive = review ? pathname === '/review' : pathname === '/' && new URLSearchParams(search).get('path') === 'todo';
+  if (blinko.config.value?.isHiddenMobileBar || blinko.isMultiSelectMode) return null;
 
   return (
-    <motion.div
-      className="blinko-bottom-bar h-[58px] flex w-full px-2 py-1 gap-0 bg-background block md:hidden overflow-hidden fixed bottom-0 z-50 border-t border-border/70"
-      animate={{ y: isVisible ? 0 : 100 }}
-      transition={{
-        type: "spring",
-        damping: 25,
-        stiffness: 300,
-        mass: 0.8,
-        bounce: 0.3
-      }}
-      style={{
-        background: getFixedHeaderBackground(),
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)'
-      }}
-    >
-      {mobileItems.map((i, index) => (
-        <motion.div
-          key={i.title}
-          initial={{ y: 50, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{
-            type: "spring",
-            damping: 20,
-            stiffness: 400,
-            delay: index * 0.1
-          }}
-          className="flex-1"
-        >
-          <Link
-            className={`w-full h-full items-center justify-center flex !flex-col group ${SideBarItem} ${base.isSideBarActive(routerInfo, i) ? '!text-primary' : '!text-desc'
-              } transition-colors duration-200`}
-            to={i.href}
-            onClick={() => {
-              base.currentRouter = i;
-              onItemClick?.();
-            }}
-          >
-            <motion.div
-              whileTap={{ scale: 0.9 }}
-              whileHover={{ scale: 1.03 }}
-              transition={{ type: "spring", stiffness: 400, damping: 17 }}
-            >
-              <Icon className={`text-center`} icon={i.icon} width="24" height="24" />
-            </motion.div>
-          </Link>
-        </motion.div>
-      ))}
-    </motion.div>
+    <nav className="blinko-bottom-bar keepmemo-mobile-nav">
+      <Link to="/" aria-current={pathname === '/' && !secondaryActive ? 'page' : undefined}>
+        <Icon icon="ri:file-list-3-line" width={22} height={22} />
+        <span>{t('memo-count')}</span>
+      </Link>
+      <Link to={review ? '/review' : '/?path=todo'} aria-current={secondaryActive ? 'page' : undefined}>
+        <Icon icon={review ? 'tabler:cards' : 'tabler:list-check'} width={22} height={22} />
+        <span>{review ? t('review-short') : t('todo')}</span>
+      </Link>
+      <BlinkoAddButton compact />
+      <button type="button" onClick={() => agent.open()} aria-label={t('agent-title')}>
+        <Icon icon="tabler:stars" width={22} height={22} />
+        <span>Agent</span>
+        {agent.pending > 0 && <span className="keepmemo-counter">{agent.pending}</span>}
+      </button>
+    </nav>
   );
 });

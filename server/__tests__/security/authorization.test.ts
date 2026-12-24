@@ -1,10 +1,11 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
+import type { Context } from "../../context";
 
 let messages: any[];
 let links: any[];
 const conversations = [
-  { id: 10, accountId: 1 },
-  { id: 20, accountId: 2 },
+  { id: 10, accountId: 1, isShare: true, title: "Shared conversation" },
+  { id: 20, accountId: 2, isShare: false, title: "Private conversation" },
 ];
 const provider = {
   id: 1,
@@ -25,7 +26,9 @@ const model = {
 };
 const matchConversation = (where: any) =>
   conversations.find(
-    (c) => c.id === where.id && c.accountId === where.accountId,
+    (c) => c.id === where.id &&
+      (where.accountId === undefined || c.accountId === where.accountId) &&
+      (where.isShare === undefined || c.isShare === where.isShare),
   );
 const matchMessage = (m: any, where: any) =>
   (!where.id || m.id === where.id) &&
@@ -40,6 +43,22 @@ const updateProvider = mock(async () => provider);
 const prisma: any = {
   conversation: {
     findFirst: async ({ where }: any) => matchConversation(where) || null,
+    findUnique: async ({ where, include }: any) => {
+      const conversation = matchConversation(where);
+      if (!conversation) return null;
+      const { select, where: messageWhere } = include.messages;
+      const roles = messageWhere?.role?.in;
+      const rows = messages
+        .filter((message) => message.conversationId === conversation.id && (!roles || roles.includes(message.role)))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      return {
+        ...conversation,
+        messages: select ? rows.map((message) => Object.fromEntries(
+          Object.keys(select).filter((field) => select[field]).map((field) => [field, message[field]]),
+        )) : rows,
+        ...(include.account ? { account: { name: "owner", nickname: "Owner", image: "" } } : {}),
+      };
+    },
   },
   message: {
     findFirst: async ({ where }: any) =>
@@ -116,11 +135,12 @@ mock.module("../../../prisma/seed", () => ({
   verifyPassword: async (password: string) => password === "${TEST_PASSWORD}",
 }));
 mock.module("../../../prisma/seedData", () => ({ createSeed: async () => {} }));
+const issueToken = mock((_user: unknown, _permissions?: string[]) => "TEST_API_TOKEN");
 mock.module("../../lib/helper", () => ({
   generateTOTP: () => "",
   generateTOTPQRCode: () => "",
   verifyTOTP: () => false,
-  generateApiToken: () => "TEST_API_TOKEN",
+  generateApiToken: issueToken,
   getAllPathTags: () => [],
 }));
 mock.module("../../aiServer", () => ({ AiService: {} }));
@@ -215,6 +235,53 @@ describe("real tRPC message/conversation resolvers enforce ownership", () => {
   });
 });
 
+describe("public conversation sharing", () => {
+  const shareId = (id: number) => Buffer.from(`blinko-ai-share-${id}`).toString("base64");
+  const publicReader = conversationRouter.createCaller({ userAgent: null } as Context);
+
+  test("shares the transcript while keeping note snapshots and tool payloads private", async () => {
+    const source = {
+      id: 30,
+      accountId: 2,
+      isShare: false,
+      content: "private source text",
+      attachments: [{ path: "/api/file/private-source.pdf?token=fixture-file-token" }],
+      references: [{ toNoteId: 31, toNote: { content: "private reference" } }],
+      referencedBy: [{ fromNoteId: 32, fromNote: { content: "private backlink" } }],
+      sharePassword: "PASSWORD_SENTINEL",
+    };
+    const toolCall = { toolCallId: "fixture", toolName: "getNote", args: { id: 30, token: "fixture-tool-token" } };
+    const toolResult = { ...toolCall, result: { success: true, note: source } };
+    const message = (id: number, role: string, content: string, metadata: unknown) => ({
+      id, role, content, conversationId: 10, createdAt: new Date(id), updatedAt: new Date(id), metadata,
+    });
+    const transcript = [
+      message(1, "system", "Use a short answer", ""),
+      message(2, "user", "Summarize the source", ""),
+      message(3, "assistant", "A short answer", { notes: [source], usage: { totalTokens: 5 }, fristCharDelay: 3 }),
+      message(4, "assistant", "Interrupted answer", [source]),
+      message(5, "assistant", "Answer after a tool call", { toolCalls: [toolCall], toolResults: [toolResult] }),
+    ];
+    const toolMessage = message(6, "tool", JSON.stringify(toolResult), null);
+    const stored = structuredClone([...transcript, toolMessage]);
+    messages = [...transcript, toolMessage].reverse();
+
+    const owner = conversationRouter.createCaller(ctx(1));
+    for (const reader of [publicReader, owner]) {
+      const result = await reader.publicDetail({ shareId: shareId(10) });
+      expect(result).toMatchObject({ title: "Shared conversation", account: { name: "owner" } });
+      expect(result.messages).toEqual(transcript.map((entry) => ({ ...entry, metadata: null })));
+    }
+    expect((await owner.detail({ id: 10 }))?.messages).toEqual(stored);
+    expect(await messageRouter.createCaller(ctx(1)).list({ conversationId: 10 })).toEqual([...stored].reverse());
+  });
+
+  test("unshared conversations still require the private read path", async () => {
+    await expect(publicReader.publicDetail({ shareId: shareId(20) })).rejects.toThrow("Invalid share link");
+    expect((await conversationRouter.createCaller(ctx(2)).detail({ id: 20 }))?.messages[0]?.content).toBe("other secret");
+  });
+});
+
 describe("account linking requires target proof and unlinking is owner-scoped", () => {
   test.each(["", "wrong-password"])(
     "rejects password %j without linking",
@@ -295,6 +362,17 @@ describe("AI provider routes", () => {
       .updateProvider({ id: 1, title: "Updated" });
     expect(updateProvider).toHaveBeenCalledTimes(1);
   });
+});
+
+test("the settings action issues a capture and chat token without administrative permissions", async () => {
+  await userRouter.createCaller(ctx(1, "superadmin")).genLowPermToken();
+  expect(issueToken).toHaveBeenLastCalledWith(
+    { id: 1, name: "user", role: "superadmin" },
+    ["notes.upsert", "ai.completions"],
+  );
+  const scoped = userRouter.createCaller({ ...ctx(1, "superadmin"), permissions: ["notes.upsert", "ai.completions"] });
+  await expect(scoped.genTokenByUserId({ userIds: [1] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(scoped.publicUserList()).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
 test("legacy user.login cannot bypass an account’s enabled second factor", async () => {

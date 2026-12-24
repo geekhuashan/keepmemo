@@ -24,6 +24,7 @@ import { FullscreenEditor } from "./FullscreenEditor";
 
 
 export type BlinkoItem = Note & {
+  isOffline?: boolean;
   isBlog?: boolean;
   title?: string;
   originURL?: string;
@@ -68,6 +69,12 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
     if (blinko.isMultiSelectMode) {
       blinko.onMultiSelectNote(blinkoItem.id!);
     } else if (blinkoItem.isBlog && !isShareMode) {
+      blinko.curSelectedNote = _.cloneDeep(blinkoItem);
+      if (blinkoItem.isOffline) {
+        ShowEditBlinkoModel();
+        FocusEditorFixMobile();
+        return;
+      }
       setIsFullscreenEditorOpen(true);
       blinko.fullscreenEditorNoteId = blinkoItem.id!;
     }
@@ -123,7 +130,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
                 flex flex-col p-4 rounded-2xl border border-border/80 ${glassEffect ? 'bg-transparent' : 'bg-background'} !transition-colors group/card
                 ${isPc && !blinkoItem.isShare && !withoutHoverAnimation ? 'hover:border-primary/30' : ''}
                 ${blinkoItem.isBlog ? 'cursor-pointer' : ''}
-                ${blinko.curMultiSelectIds?.includes(blinkoItem.id!) ? 'border-2 border-primary' : ''}
+                ${blinko.curMultiSelectIds?.includes(blinkoItem.id!) ? 'keepmemo-selected' : ''}
                 ${className}
               `}
             >

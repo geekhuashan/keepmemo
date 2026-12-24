@@ -3,6 +3,7 @@ import { Tooltip } from "@heroui/react";
 import { motion } from "motion/react";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from 'usehooks-ts';
 
 export const IconButton = observer(({ tooltip, icon, onClick, classNames, children, size = 20, containerSize }: {
   tooltip: string | React.ReactNode,
@@ -17,15 +18,20 @@ export const IconButton = observer(({ tooltip, icon, onClick, classNames, childr
   containerSize?: number
 }) => {
   const { t } = useTranslation()
+  const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
   return (
-    <Tooltip content={typeof tooltip == 'string' ? t(tooltip) : tooltip} placement="bottom" delay={300}>
+    <Tooltip content={typeof tooltip == 'string' ? t(tooltip) : tooltip} isDisabled={!canHover} placement="bottom" delay={300}>
       <motion.div
-        whileTap={{ y: 1 }}
-        className={`hover:bg-hover !transition-all duration-200 cursor-pointer rounded-md flex items-center justify-center ${classNames?.base}`}
-        style={{
-          width: containerSize || size + 3,
-          height: containerSize || size + 3
+        role="button" tabIndex={0} aria-label={typeof tooltip === 'string' ? t(tooltip) : undefined}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.currentTarget.click();
+          }
         }}
+        whileTap={{ y: 1 }}
+        className={`keepmemo-tool hover:bg-hover !transition-all duration-200 cursor-pointer rounded-md flex items-center justify-center ${classNames?.base}`}
+        style={containerSize ? { width: containerSize, height: containerSize } : undefined}
         onClick={e => {
           onClick?.(e)
         }}
