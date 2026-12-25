@@ -81,6 +81,18 @@ export const ConvertTypeButton = ({
   }
 
   if (blinkoItem.type === NoteType.TODO) {
+    const hasDeadline = Boolean(blinkoItem.metadata?.expireAt);
+    const extraStatus = [
+      blinkoItem.isBlog ? t('article') : '',
+      blinkoItem.isArchived ? t('archived') : '',
+      blinkoItem.isOffline ? t('offline') : '',
+    ].filter(Boolean).join(' · ');
+
+    if (!hasDeadline && !extraStatus) return null;
+    if (!hasDeadline) {
+      return <div className="text-desc text-xs select-none">{extraStatus}</div>;
+    }
+
     const todoStatus = getTodoStatus();
     const getTooltipContent = () => {
       if (!blinkoItem.metadata?.expireAt) {

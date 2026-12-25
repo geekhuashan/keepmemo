@@ -17,22 +17,23 @@ import { useMediaQuery } from "usehooks-ts";
 import { eventBus } from "@/lib/event";
 import { DialogStore } from "@/store/module/Dialog";
 import { AiStore } from "@/store/aiStore";
+import { UserStore } from "@/store/user";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 const Emoji = ({ icon }: { icon: string }) => {
-  return <>
+  return <span className="inline-flex w-[20px] h-[20px] items-center justify-center shrink-0 text-[15px] leading-none">
     {
       icon ? <>
         {
           // @ts-ignore
           icon?.includes(':') ?
             // @ts-ignore
-            <Icon icon={icon} width="22" height="22" /> :
+            <Icon icon={icon} width="18" height="18" /> :
             icon
         }
-      </> : <Icon icon="mingcute:hashtag-line" width="20" height="20" />
+      </> : <Icon icon="mingcute:hashtag-line" width="18" height="18" />
     }
-  </>
+  </span>
 }
 
 const ShowEmojiPicker = (element, theme) => {
@@ -80,14 +81,39 @@ const ShowCustomIconPicker = (element, theme) => {
 export const TagListPanel = observer(() => {
   const blinko = RootStore.Get(BlinkoStore);
   const base = RootStore.Get(BaseStore);
+  const user = RootStore.Get(UserStore);
   const { theme } = useTheme();
   const isPc = useMediaQuery('(min-width: 768px)')
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const pinStorageKey = `keepmemo:pinned-tags:${user.id || 'default'}`;
+  const [pinnedIds, setPinnedIds] = useState<number[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(pinStorageKey) || '[]');
+      return Array.isArray(parsed) ? parsed.filter((v): v is number => typeof v === 'number') : [];
+    } catch {
+      return [];
+    }
+  });
+  const togglePinTag = (tagId: number) => {
+    setPinnedIds(prev => {
+      const next = prev.includes(tagId) ? prev.filter(id => id !== tagId) : [tagId, ...prev];
+      try { localStorage.setItem(pinStorageKey, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
   const isSelected = (id) => {
-    return blinko.noteListFilterConfig.tagId == id && searchParams.get('path') == 'all'
+    return blinko.noteListFilterConfig.tagId == id && (searchParams.get('path') == 'all' || !searchParams.get('path'))
   }
+  const sortedRootTags = [...(blinko.tagList.value?.listTags || [])].sort((a: any, b: any) => {
+    const aPin = pinnedIds.indexOf(Number(a.id));
+    const bPin = pinnedIds.indexOf(Number(b.id));
+    if (aPin !== -1 && bPin !== -1) return aPin - bPin;
+    if (aPin !== -1) return -1;
+    if (bPin !== -1) return 1;
+    return 0;
+  });
   return (
     <>
       <div className="keepmemo-tags-heading">{t('tags', 'Tags')}</div>
@@ -95,7 +121,7 @@ export const TagListPanel = observer(() => {
         className="mb-4"
         data={flattenTree({
           name: "",
-          children: blinko.tagList.value?.listTags,
+          children: sortedRootTags,
         })}
         aria-label="directory tree"
         togglableSelect
@@ -123,39 +149,40 @@ export const TagListPanel = observer(() => {
               }}
             >
               {isBranch ? (
-                <div className="flex items-center justify-center h-[24px] tag-branch">
-                  <div className="flex items-center justify-center group-hover:opacity-100 opacity-0 w-0 h-0 group-hover:w-[24px] group-hover:h-[24px] !transition-all" >
+                <div className="flex items-center justify-center w-[20px] h-[20px] shrink-0 tag-branch">
+                  <div className="flex items-center justify-center group-hover:opacity-100 opacity-0 w-0 h-0 group-hover:w-[20px] group-hover:h-[20px] !transition-all" >
                     {isExpanded ?
-                      <Icon icon="gravity-ui:caret-down" className="!transition-all" width="20" height="20" />
-                      : <Icon icon="gravity-ui:caret-right" className="!transition-all" width="20" height="20" />
+                      <Icon icon="gravity-ui:caret-down" className="!transition-all" width="16" height="16" />
+                      : <Icon icon="gravity-ui:caret-right" className="!transition-all" width="16" height="16" />
                     }
                   </div>
-                  <div className="group-hover:opacity-0 opacity-100 w-[24px] group-hover:w-0 !transition-all">
-                    {
-                      element.metadata?.icon ? <Emoji icon={element.metadata?.icon as string} />
-                        : <Icon icon="mingcute:hashtag-line" width="20" height="20" />
-                    }
+                  <div className="group-hover:opacity-0 opacity-100 w-[20px] flex items-center justify-center group-hover:w-0 !transition-all">
+                    <Emoji icon={element.metadata?.icon as string} />
                   </div>
                 </div>
               ) : (
-                <div>
-                  <Emoji icon={element.metadata?.icon as string} />
-                </div>
+                <Emoji icon={element.metadata?.icon as string} />
               )}
 
-              <div className="truncate overflow-hidden whitespace-nowrap" title={element.name}>
-                {element.name}
-                {isBranch && element.children?.length > 0 && (
-                  <span className="ml-1 text-xs opacity-60">({element.children.length})</span>
+              <div className="truncate overflow-hidden whitespace-nowrap flex items-center gap-1.5" title={element.name}>
+                <span>{element.name}</span>
+                {pinnedIds.includes(Number(element.id)) && (
+                  <Icon icon="tabler:pin-filled" width="12" height="12" className="text-primary/70 shrink-0" />
                 )}
               </div>
               <Dropdown>
                 <DropdownTrigger>
-                  <div data-tag-menu className="ml-auto md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-                    <Icon icon="ri:more-fill" width="20" height="20" />
+                  <div data-tag-menu className="ml-auto opacity-0 group-hover:opacity-100 focus-visible:opacity-100 keepmemo-tag-more">
+                    <Icon icon="ri:more-fill" width="18" height="18" />
                   </div>
                 </DropdownTrigger>
                 <DropdownMenu aria-label="Static Actions">
+                  <DropdownItem key="pinTag" onPress={() => togglePinTag(Number(element.id))}>
+                    <div className="flex items-center gap-2">
+                      <Icon icon="lets-icons:pin" width="18" height="18" />
+                      {pinnedIds.includes(Number(element.id)) ? t('cancel-top') : t('top')}
+                    </div>
+                  </DropdownItem>
                   {
                     blinko.showAi ? <DropdownItem key="aiEmoji" onPress={async () => {
                       if (!isPc) {

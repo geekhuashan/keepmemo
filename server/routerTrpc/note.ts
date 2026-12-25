@@ -229,7 +229,30 @@ export const noteRouter = router({
       if (isShare != null) where.isShare = isShare;
 
       if (tagId) {
-        where.tags = { some: { tagId } };
+        const userTags = await prisma.tag.findMany({
+          where: { accountId: Number(ctx.id) },
+          select: { id: true, parent: true },
+        });
+        const childrenByParent = new Map<number, number[]>();
+        for (const item of userTags) {
+          if (item.parent) {
+            const list = childrenByParent.get(item.parent) ?? [];
+            list.push(item.id);
+            childrenByParent.set(item.parent, list);
+          }
+        }
+        const matchedTagIds = new Set<number>([tagId]);
+        const queue = [tagId];
+        while (queue.length > 0) {
+          const current = queue.shift()!;
+          for (const childId of childrenByParent.get(current) ?? []) {
+            if (!matchedTagIds.has(childId)) {
+              matchedTagIds.add(childId);
+              queue.push(childId);
+            }
+          }
+        }
+        where.tags = { some: { tagId: { in: [...matchedTagIds] } } };
       }
       if (withFile) {
         where.attachments = { some: {} };
@@ -1158,13 +1181,11 @@ export const noteRouter = router({
                         select: { content: true, createdAt: true },
                       });
 
-                      if (!latestNote || latestNote.content !== note.content) {
+                      if (!latestNote || latestNote.content !== note.content || note.content.trim() !== '') {
                         return { appended: false, content: latestNote?.content || '' };
                       }
 
-                      const content = note.content.trim()
-                        ? `${note.content.trim()}\n\n---\n\n### Voice transcript\n\n${transcriptionText}`
-                        : `### Voice transcript\n\n${transcriptionText}`;
+                      const content = transcriptionText;
                       await tx.notes.update({
                         where: { id: note.id },
                         data: { content },

@@ -27,7 +27,7 @@ export const ReferencesContent = observer(({ blinkoItem, className }: { blinkoIt
     ...(blinkoItem.referencedBy ?? []).map(link => ({ id: link.fromNoteId, note: link.fromNote, incoming: true, publicPath: undefined })),
   ].filter(link => link.id && (link.publicPath || (user.isLogin && link.note)));
   if (!links.length) return null;
-  const visible = links.filter(link => !link.incoming).slice(0, 2);
+  const visible = links.slice(0, 2);
 
   const open = async (id: number) => {
     if (opening || !user.isLogin) return;
@@ -56,17 +56,17 @@ export const ReferencesContent = observer(({ blinkoItem, className }: { blinkoIt
       {(expanded ? links : visible).map(({ id, note, incoming, publicPath }) => {
         const key = (incoming ? 'from-' : 'to-') + id;
         const preview = <>
-          <span>
-            <Icon icon="iconamoon:arrow-top-right-1" className={incoming ? 'rotate-180' : ''} width={14} height={14} />
-            {t(incoming ? 'reference-by' : 'reference')}
+          <span className="keepmemo-link-meta">
+            <Icon icon={incoming ? 'tabler:corner-down-right' : 'iconamoon:arrow-top-right-1'} width={14} height={14} />
+            <strong>{t(incoming ? 'reference-by' : 'reference')}</strong>
             <time>{getDisplayTime(note?.createdAt, note?.updatedAt)}</time>
           </span>
-          <span>{notePreview(note?.content ?? '') || t('no-content')}</span>
+          <span className="keepmemo-link-summary">{notePreview(note?.content ?? '') || t('no-content')}</span>
         </>;
         return publicPath ? (
-          <a key={key} className="blinko-reference" href={getBlinkoEndpoint(publicPath)}>{preview}</a>
+          <a key={key} className={`blinko-reference ${incoming ? 'keepmemo-backlink' : ''}`} href={getBlinkoEndpoint(publicPath)}>{preview}</a>
         ) : (
-          <button key={key} className="blinko-reference" type="button" disabled={!!opening} onClick={() => open(id)}>
+          <button key={key} className={`blinko-reference ${incoming ? 'keepmemo-backlink' : ''}`} type="button" disabled={!!opening} onClick={() => open(id)}>
             {preview}
           </button>
         );

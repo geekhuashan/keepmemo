@@ -88,11 +88,11 @@ const PageTitle = observer(() => {
           onClick={() => setParams(getSearchWithClearedFilters(params))}>
           <Icon icon="tabler:x" width={17} height={17} />
         </button>
-      ) : feed && (
-        <button className={trash ? 'keepmemo-icon text-danger' : 'keepmemo-icon keepmemo-refresh'}
-          aria-label={trash ? t('empty-trash') : t('refresh')} title={trash ? t('empty-trash') : t('refresh')}
-          onClick={trash ? emptyTrash : () => { blinko.updateTicker++; }}>
-          <Icon icon={trash ? 'mingcute:delete-2-line' : 'fluent:arrow-sync-12-filled'} width={17} height={17} />
+      ) : trash && (
+        <button className="keepmemo-icon text-danger"
+          aria-label={t('empty-trash')} title={t('empty-trash')}
+          onClick={emptyTrash}>
+          <Icon icon="mingcute:delete-2-line" width={17} height={17} />
         </button>
       )}
       {!base.isOnline && <span className="text-warning text-xs">{t('offline-status')}</span>}

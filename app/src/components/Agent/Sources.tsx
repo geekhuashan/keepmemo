@@ -5,6 +5,8 @@ import { Icon } from '@/components/Common/Iconify/icons';
 import dayjs from '@/lib/dayjs';
 import { notePreview } from '@/lib/notePreview';
 import { api } from '@/lib/trpc';
+import { RootStore } from '@/store';
+import { BlinkoStore } from '@/store/blinkoStore';
 
 type Context = Awaited<ReturnType<typeof api.agentConnection.context.mutate>>;
 type Search = Awaited<ReturnType<typeof api.agentConnection.search.mutate>>;
@@ -48,14 +50,22 @@ export function Sources({ ids, sources, remove }: {
   remove?: (id: number) => void;
 }) {
   const { t } = useTranslation();
+  const blinko = RootStore.Get(BlinkoStore);
   const { data, failed, reload } = sources;
+  const findCachedNote = (id: number) => {
+    if (blinko.curSelectedNote?.id === id) return blinko.curSelectedNote;
+    return blinko.noteList.value?.find(n => n.id === id)
+      || blinko.todoList.value?.find(n => n.id === id)
+      || blinko.dailyReviewNoteList.value?.find(n => n.id === id);
+  };
   return (
     <div className="km-sources">
       {failed && <button className="km-error" onClick={reload}>{t('agent-load-failed')}</button>}
       {ids.length > 8 && <p className="km-error" role="alert">{t('agent-limit')}</p>}
       {ids.map(id => {
         const note = data?.notes.find(item => item.source.noteId === id);
-        const title = notePreview(note?.content || note?.transcripts?.[0]?.text || '') || t('no-content');
+        const cached = !note ? findCachedNote(id) : undefined;
+        const title = notePreview(note?.content || note?.transcripts?.[0]?.text || cached?.content || '') || t('no-content');
         return (
           <div key={id} className="km-source">
             {note ? (
@@ -73,8 +83,13 @@ export function Sources({ ids, sources, remove }: {
                   ))}
                 </div>
               </details>
+            ) : cached ? (
+              <div className="flex items-center gap-2 min-w-0 flex-1 text-sm">
+                {cached.createdAt && <time className="text-xs text-desc shrink-0">{dayjs(cached.createdAt).format('MM/DD')}</time>}
+                <span className="truncate">{title}</span>
+              </div>
             ) : (
-              <span>#{id} {!failed && t(data ? 'agent-unavailable' : 'agent-source-loading')}</span>
+              <span className="text-desc text-sm">{!failed && t(data ? 'agent-unavailable' : 'agent-source-loading')}</span>
             )}
             {remove && (
               <button type="button" className="keepmemo-icon" aria-label={t('agent-remove-source', { id })} onClick={() => remove(id)}>

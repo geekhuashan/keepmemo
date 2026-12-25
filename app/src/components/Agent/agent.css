@@ -198,7 +198,18 @@
 .km-options { margin-top: 6px; overflow: auto; max-height: min(24dvh, 200px); }
 .km-options button { width: 100%; text-align: left; min-height: 38px; padding: 4px; }
 .km-options button:hover:not(:disabled) { background: var(--keepmemo-canvas); border-radius: 6px; }
-.km-error { font-size: 13px; line-height: 1.5; color: #c3513e; }
+.km-error {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--keepmemo-line);
+  background: var(--keepmemo-canvas);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--keepmemo-muted);
+  text-align: left;
+}
+.km-error:hover { border-color: var(--keepmemo-accent); color: var(--keepmemo-ink); }
 .km-draft { padding: 14px; overflow-wrap: anywhere; }
 .km-draft > span { margin: 5px 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .km-draft > p { margin: 6px 0; white-space: pre-wrap; max-height: 10em; overflow: auto; }

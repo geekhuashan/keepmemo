@@ -248,11 +248,6 @@ export const Organize = observer(({ initialIds, onSave, setBusy, setDirty, agent
             {hasModel && <option value="model">{t('agent-local')}</option>}
             <option value="copy">{t('agent-manual')}</option>
           </select>
-          {recipient && <select className="km-kind" aria-label={t('agent-save-kind')} value={type}
-            onChange={event => { setType(event.target.value as ResultType); setHandoffId(requestId()); }}>
-            <option value="note">{t('note')}</option>
-            <option value="todo">{t('todo')}</option>
-          </select>}
         </div>
         {failed && <button className="km-error" type="button" onClick={reload}>{t('agent-load-failed')}</button>}
         {recipient && <>

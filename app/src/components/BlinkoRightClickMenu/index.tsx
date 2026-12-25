@@ -28,6 +28,7 @@ import copy from 'copy-to-clipboard';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { showNoteHistory } from '../BlinkoNoteHistory/HistoryButton';
 import { useAgent } from '../Agent/context';
+import { eventBus } from '@/lib/event';
 
 
 export const ShowEditTimeModel = (showExpired: boolean = false) => {
@@ -183,23 +184,57 @@ export const ShowEditTimeModel = (showExpired: boolean = false) => {
   })
 }
 
-export const ShowEditBlinkoModel = (size: string = '2xl', mode: 'create' | 'edit' = 'edit', initialData?: { file?: File, text?: string }) => {
+export const ShowEditBlinkoModel = (
+  size: string = '2xl',
+  mode: 'create' | 'edit' = 'edit',
+  initialData?: { file?: File, text?: string },
+  originReferenceIds?: number[]
+) => {
   const blinko = RootStore.Get(BlinkoStore)
+  const closeDialog = () => {
+    RootStore.Get(DialogStore).close()
+    blinko.isCreateMode = false
+  }
   RootStore.Get(DialogStore).setData({
     size: size as any,
     isOpen: true,
     onlyContent: true,
-    isDismissable: false,
-    showOnlyContentCloseButton: true,
-    content: <BlinkoEditor isInDialog mode={mode} initialData={initialData} key={`editor-key-${mode}`} onSended={() => {
-      RootStore.Get(DialogStore).close()
-      blinko.isCreateMode = false
-    }} />
+    isDismissable: true,
+    showOnlyContentCloseButton: false,
+    content: <BlinkoEditor
+      isInDialog
+      mode={mode}
+      initialData={initialData}
+      originReferenceIds={originReferenceIds}
+      key={`editor-key-${mode}-${originReferenceIds?.join(',') || ''}`}
+      onCancel={closeDialog}
+      onSended={closeDialog}
+    />
   })
 }
 
-const handleEdit = (isDetailPage: boolean) => {
-  ShowEditBlinkoModel(isDetailPage ? '5xl' : '5xl')
+export const QuoteMemoAction = (noteId: number, isPc: boolean) => {
+  const blinko = RootStore.Get(BlinkoStore);
+  if (isPc && window.location.pathname === '/' && !blinko.config.value?.hidePcEditor) {
+    eventBus.emit('composer:quote-note', noteId);
+    const feed = document.querySelector('.keepmemo-flomo-feed');
+    if (feed) (feed as HTMLElement).scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  ShowEditBlinkoModel('2xl', 'create', undefined, [noteId]);
+  FocusEditorFixMobile();
+};
+
+const handleEdit = (isDetailPage: boolean, isPc: boolean = false) => {
+  const blinko = RootStore.Get(BlinkoStore);
+  const note = blinko.curSelectedNote;
+  const foldLimit = blinko.config.value?.textFoldLength ?? 1000;
+  if (!isDetailPage && isPc && note?.id && !note.isRecycle && !note.isOffline && ((note.content?.length ?? 0) <= foldLimit)) {
+    blinko.editingNoteId = note.id;
+    return;
+  }
+  ShowEditBlinkoModel(isDetailPage ? '4xl' : '2xl')
   FocusEditorFixMobile()
 }
 
@@ -339,10 +374,18 @@ const handleComment = () => {
   }
 }
 
+export const AnnotateItem = observer(() => {
+  const { t } = useTranslation();
+  return <div className="flex items-center gap-2">
+    <Icon icon="tabler:message-plus" width="19" height="19" />
+    <div>{t('annotate-memo', '批注')}</div>
+  </div>
+})
+
 export const EditItem = observer(() => {
   const { t } = useTranslation();
-  return <div className="flex items-start gap-2">
-    <Icon icon="tabler:edit" width="20" height="20" />
+  return <div className="flex items-center gap-2">
+    <Icon icon="tabler:edit" width="19" height="19" />
     <div>{t('edit')}</div>
   </div>
 })
@@ -472,29 +515,22 @@ export const BlinkoRightClickMenu = observer(() => {
     setIsDetailPage(location.pathname.includes('/detail'))
   }, [location.pathname])
 
-  return <ContextMenu className='font-bold' id="blink-item-context-menu" hideOnLeave={false} animation="zoom">
-    <ContextMenuItem onClick={() => handleEdit(isDetailPage)}>
+  return <ContextMenu className='font-medium' id="blink-item-context-menu" hideOnLeave={false} animation="zoom">
+    <ContextMenuItem onClick={() => handleEdit(isDetailPage, isPc)}>
       <EditItem />
     </ContextMenuItem>
 
-    {!isDetailPage ? (
-      <>
-        <ContextMenuItem onClick={() => handleMultiSelect()}>
-          <MutiSelectItem />
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => handleSelectAll()}>
-          <SelectAllItem />
-        </ContextMenuItem>
-      </>
+    {!blinko.curSelectedNote?.isRecycle && blinko.curSelectedNote?.id && !blinko.curSelectedNote?.isOffline ? (
+      <ContextMenuItem onClick={() => QuoteMemoAction(blinko.curSelectedNote!.id!, isPc)}>
+        <AnnotateItem />
+      </ContextMenuItem>
     ) : <></>}
 
-    <ContextMenuItem onClick={() => ShowEditTimeModel()}>
-      <EditTimeItem />
-    </ContextMenuItem>
-
-    <ContextMenuItem onClick={ConvertItemFunction}>
-      <ConvertItem />
-    </ContextMenuItem>
+    {!blinko.curSelectedNote?.isRecycle ? (
+      <ContextMenuItem onClick={handlePublic}>
+        <PublicItem />
+      </ContextMenuItem>
+    ) : <></>}
 
     <ContextMenuItem onClick={handleTop}>
       <TopItem />
@@ -504,11 +540,15 @@ export const BlinkoRightClickMenu = observer(() => {
       <ArchivedItem />
     </ContextMenuItem>
 
-    {!blinko.curSelectedNote?.isRecycle ? (
-      <ContextMenuItem onClick={handlePublic}>
-      <PublicItem />
-    </ContextMenuItem>
+    {!isDetailPage ? (
+      <ContextMenuItem onClick={() => handleMultiSelect()}>
+        <MutiSelectItem />
+      </ContextMenuItem>
     ) : <></>}
+
+    <ContextMenuItem onClick={() => ShowEditTimeModel()}>
+      <EditTimeItem />
+    </ContextMenuItem>
 
     {!isPc ? (
       <ContextMenuItem onClick={handleComment}>
@@ -573,10 +613,20 @@ export const LeftCickMenu = observer(({ onTrigger, className, agentNoteId }: { o
       </button>
     </DropdownTrigger>
     <DropdownMenu aria-label={t('more')} disabledKeys={disabledKeys} className="max-h-[75dvh] overflow-y-auto">
-      <DropdownItem key="EditItem" onPress={() => handleEdit(isDetailPage)}><EditItem /></DropdownItem>
+      <DropdownItem key="EditItem" onPress={() => handleEdit(isDetailPage, isPc)}><EditItem /></DropdownItem>
+      {!blinko.curSelectedNote?.isRecycle && blinko.curSelectedNote?.id && !blinko.curSelectedNote?.isOffline ? (
+        <DropdownItem key="AnnotateItem" textValue={t('annotate-memo', '批注')} onPress={() => QuoteMemoAction(blinko.curSelectedNote!.id!, isPc)}>
+          <AnnotateItem />
+        </DropdownItem>
+      ) : null}
       {agentNoteId ? (
         <DropdownItem key="agent" textValue={t('agent-hand-off')} onPress={() => agent.open('organize', [agentNoteId])}>
-          <div className="flex items-center gap-2 text-primary"><Icon icon="tabler:stars" width={20} height={20} />{t('agent-hand-off')}</div>
+          <div className="flex items-center gap-2 text-primary"><Icon icon="tabler:stars" width={19} height={19} />{t('agent-hand-off')}</div>
+        </DropdownItem>
+      ) : null}
+      {!blinko.curSelectedNote?.isRecycle ? (
+        <DropdownItem key="ShareItem" onPress={handlePublic}>
+          <PublicItem />
         </DropdownItem>
       ) : null}
       <DropdownItem key="CopyItem" textValue={t('copy')} onPress={() => {
@@ -585,53 +635,39 @@ export const LeftCickMenu = observer(({ onTrigger, className, agentNoteId }: { o
         const text = [note.content, ...(note.attachments || []).map(file => getBlinkoEndpoint(file.path))].join('\n');
         if (copy(text)) RootStore.Get(ToastPlugin).success(t('agent-copied'));
       }}>
-        <div className="flex items-center gap-2"><Icon icon="tabler:copy" width={20} height={20} />{t('copy')}</div>
+        <div className="flex items-center gap-2"><Icon icon="tabler:copy" width={19} height={19} />{t('copy')}</div>
       </DropdownItem>
+      <DropdownItem key="TopItem" onPress={handleTop}><TopItem /></DropdownItem>
+      <DropdownItem key="ArchivedItem" onPress={handleArchived}><ArchivedItem /></DropdownItem>
+      {!isDetailPage ? (
+        <DropdownItem key="MutiSelectItem" onPress={() => handleMultiSelect()}>
+          <MutiSelectItem />
+        </DropdownItem>
+      ) : null}
       {blinko.curSelectedNote?._count?.histories ? (
         <DropdownItem key="History" textValue={t('View History Versions')} onPress={() => showNoteHistory(blinko.curSelectedNote!.id!)}>
-          <div className="flex items-center gap-2"><Icon icon="lucide:history" width={20} height={20} />{t('View History Versions')}</div>
+          <div className="flex items-center gap-2"><Icon icon="lucide:history" width={19} height={19} />{t('View History Versions')}</div>
         </DropdownItem>
       ) : null}
-      {!isDetailPage ? (
-        <>
-          <DropdownItem key="MutiSelectItem" onPress={() => handleMultiSelect()}>
-            <MutiSelectItem />
-          </DropdownItem>
-          <DropdownItem key="SelectAllItem" onPress={() => handleSelectAll()}>
-            <SelectAllItem />
-          </DropdownItem>
-        </>
-      ) : null}
-      <DropdownItem key="EditTimeItem" onPress={() => ShowEditTimeModel()}> <EditTimeItem /></DropdownItem>
-      <DropdownItem key="ConvertItem" onPress={ConvertItemFunction}> <ConvertItem /></DropdownItem>
-      <DropdownItem key="TopItem" onPress={handleTop}> <TopItem />  </DropdownItem>
-      <DropdownItem key="ArchivedItem" onPress={handleArchived}>
-        <ArchivedItem />
-      </DropdownItem>
-
-      {!blinko.curSelectedNote?.isRecycle ? (
-        <DropdownItem key="ShareItem" onPress={handlePublic}> 
-          <PublicItem />  
-        </DropdownItem>
-      ) : <></>}
+      <DropdownItem key="EditTimeItem" onPress={() => ShowEditTimeModel()}><EditTimeItem /></DropdownItem>
 
       {!isPc ? (
         <DropdownItem key="CommentItem" onPress={handleComment}>
           <CommentItem />
         </DropdownItem>
-      ) : <></>}
-
-      {blinko.config.value?.mainModelId ? (
-        <DropdownItem key="AITagItem" onPress={handleAITag}>
-          <AITagItem />
-        </DropdownItem>
-      ) : <></>}
+      ) : null}
 
       {blinko.config.value?.mainModelId ? (
         <DropdownItem key="RelatedNotesItem" onPress={handleRelatedNotes}>
           <RelatedNotesItem />
         </DropdownItem>
-      ) : <></>}
+      ) : null}
+
+      {blinko.config.value?.mainModelId ? (
+        <DropdownItem key="AITagItem" onPress={handleAITag}>
+          <AITagItem />
+        </DropdownItem>
+      ) : null}
 
       {
         pluginApi.customRightClickMenus.length > 0 ?

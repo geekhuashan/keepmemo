@@ -31,6 +31,7 @@ import { api } from "@/lib/trpc";
 import { PublicUser } from "@shared/lib/types";
 import { UserStore } from "@/store/user";
 import { getBlinkoEndpoint } from "@/lib/blinkoEndpoint";
+import { MemoCardImageTab } from "./MemoCardImageTab";
 
 
 interface ShareDialogProps {
@@ -79,7 +80,7 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
     expiryType: defaultSettings.expiryDate ? "custom" : "never",
     isPublic: defaultSettings.password ? false : true,
     isShare: defaultSettings.isShare ?? false,
-    selectedTab: "public",
+    selectedTab: "card",
     shareUrl: defaultSettings?.shareUrl ?? '',
     isCalendarOpen: false,
     teamMembers: [] as PublicUser[],
@@ -234,30 +235,48 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
     }
   }, [store.selectedTab]);
 
+  const currentNote = RootStore.Get(BlinkoStore).curSelectedNote;
+
   return (
     <Card shadow="none" className="flex flex-col gap-2 p-2">
-      <div className="w-full mb-2">
-        <div className="flex p-1 gap-2">
+      <div className="w-full mb-1">
+        <div className="flex p-1 gap-1.5 flex-wrap">
           <Button
+            size="sm"
+            variant={store.selectedTab === "card" ? "solid" : "light"}
+            color={store.selectedTab === "card" ? "primary" : "default"}
+            className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
+            onPress={() => store.setSelectedTab("card")}
+          >
+            <Icon icon="tabler:photo" width="18" height="18" />
+            {t("share-card", "分享卡片")}
+          </Button>
+          <Button
+            size="sm"
             variant={store.selectedTab === "public" ? "solid" : "light"}
             color={store.selectedTab === "public" ? "primary" : "default"}
-            className={`py-2 px-4 font-medium text-sm flex items-center gap-2 rounded-lg transition-colors`}
+            className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
             onPress={() => store.setSelectedTab("public")}
           >
-            <Icon icon="mdi:public" width="20" height="20" />
+            <Icon icon="mdi:public" width="18" height="18" />
             {t("public-share")}
           </Button>
           <Button
+            size="sm"
             variant={store.selectedTab === "internal" ? "solid" : "light"}
             color={store.selectedTab === "internal" ? "primary" : "default"}
-            className={`py-2 px-4 font-medium text-sm flex items-center gap-2 rounded-lg transition-colors`}
+            className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
             onPress={() => store.setSelectedTab("internal")}
           >
-            <Icon icon="material-symbols:public-off" width="20" height="20" />
+            <Icon icon="material-symbols:public-off" width="18" height="18" />
             {t("internal-share")}
           </Button>
         </div>
       </div>
+
+      {store.selectedTab === "card" && (
+        <MemoCardImageTab note={currentNote} />
+      )}
 
       {store.selectedTab === "public" && (
         <div className="flex flex-col">
@@ -450,18 +469,20 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
         </div>
       )}
 
-      <div className="w-full flex items-end gap-4 mt-6">
-        {
-          store.isShare && (
-            <Button variant="flat" className="w-full" onPress={store.handleCancelShare}>
-              {t("cancel-share")}
-            </Button>
-          )
-        }
-        <Button color="primary" className="w-full" onPress={store.handleCreateShare}>
-          {t("create-share")}
-        </Button>
-      </div>
+      {store.selectedTab !== "card" && (
+        <div className="w-full flex items-end gap-4 mt-6">
+          {
+            store.isShare && (
+              <Button variant="flat" className="w-full" onPress={store.handleCancelShare}>
+                {t("cancel-share")}
+              </Button>
+            )
+          }
+          <Button color="primary" className="w-full" onPress={store.handleCreateShare}>
+            {t("create-share")}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 });

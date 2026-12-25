@@ -49,6 +49,10 @@ export class EditorStore {
   }
   lastSelection: Selection | null = null
   vditor: Vditor | null = null
+  domId: string = 'vditor-edit'
+  isReady: boolean = false
+  draftText: string = ''
+  fallbackTextarea: HTMLTextAreaElement | null = null
   onChange: ((markdown: string) => void) | null = null
   mode: 'edit' | 'create' | 'comment' = 'edit'
   references: number[] = []
@@ -87,7 +91,13 @@ export class EditorStore {
   }
 
   get canSend() {
-    return this.files?.every(i => !i?.uploadPromise?.loading?.value) && (this.files?.length != 0 || this.vditor?.getValue() != '')
+    const text = this.isReady && this.vditor ? (this.vditor.getValue() ?? this.draftText) : this.draftText;
+    return this.files?.every(i => !i?.uploadPromise?.loading?.value) && ((this.files?.length ?? 0) > 0 || text.trim() !== '')
+  }
+
+  setFallbackText = (value: string) => {
+    this.draftText = value;
+    this.onChange?.(value);
   }
 
   get blinko() {
@@ -107,14 +117,38 @@ export class EditorStore {
   }
 
   insertMarkdown = (text) => {
-    this.vditor?.insertValue(text)
-    this.onChange?.(this.vditor?.getValue() ?? '')
+    if (this.isReady && this.vditor) {
+      this.vditor.insertValue(text)
+      const val = this.vditor.getValue() ?? ''
+      this.draftText = val
+      this.onChange?.(val)
+    } else {
+      const el = this.fallbackTextarea;
+      if (el) {
+        const start = el.selectionStart ?? this.draftText.length;
+        const end = el.selectionEnd ?? this.draftText.length;
+        const next = this.draftText.slice(0, start) + text + this.draftText.slice(end);
+        this.setFallbackText(next);
+        requestAnimationFrame(() => {
+          el.focus();
+          const pos = start + text.length;
+          el.setSelectionRange(pos, pos);
+        });
+        return;
+      }
+      this.setFallbackText(this.draftText + text);
+    }
     this.focus()
   }
 
   replaceMarkdown = (text) => {
-    this.vditor?.setValue(text)
-    this.onChange?.(this.vditor?.getValue() ?? '')
+    this.draftText = text ?? ''
+    if (this.isReady && this.vditor) {
+      this.vditor.setValue(this.draftText)
+      this.onChange?.(this.vditor.getValue() ?? '')
+    } else {
+      this.onChange?.(this.draftText)
+    }
     this.focus()
   }
 
@@ -139,6 +173,14 @@ export class EditorStore {
 
 
   focus = () => {
+    if (!this.isReady || !this.vditor) {
+      if (this.fallbackTextarea) {
+        this.fallbackTextarea.focus();
+        const len = this.fallbackTextarea.value.length;
+        this.fallbackTextarea.setSelectionRange(len, len);
+      }
+      return;
+    }
     this.vditor?.focus();
     const editorElement = getEditorElements(this.viewMode, this.vditor!)
     try {
@@ -165,6 +207,7 @@ export class EditorStore {
   }
 
   clearMarkdown = () => {
+    this.draftText = ''
     this.vditor?.setValue('')
     this.onChange?.('')
     this.focus()
@@ -338,8 +381,11 @@ export class EditorStore {
 
   // ************************************* reference logic  start ************************************************************************************
   get currentReferences() {
-    return this.noteListByIds.value?.filter(note => !note.isRecycle && this.references.includes(note.id))
-      .sort((a, b) => this.references.indexOf(a.id) - this.references.indexOf(b.id));
+    const fetched = this.noteListByIds.value ?? [];
+    const localPool = this.blinko.noteList.value ?? [];
+    return this.references
+      .map(id => fetched.find(note => note.id === id) || localPool.find(note => note.id === id))
+      .filter((note): note is any => Boolean(note && !note.isRecycle));
   }
 
   get unresolvedReferenceIds() {
@@ -377,7 +423,8 @@ export class EditorStore {
     if (!this.canSend || this.sending || !this.onSend) return;
     this.sending = true;
     try {
-      const markdown = this.vditor?.getValue() ?? '';
+      const rawMarkdown = this.isReady && this.vditor ? (this.vditor.getValue() ?? this.draftText) : this.draftText;
+      const markdown = rawMarkdown;
       const content = this.mode === 'create' && this.currentTagLabel
         ? `${markdown}\n\n${this.currentTagLabel} ` : markdown;
       const saved = await this.onSend({
@@ -406,6 +453,7 @@ export class EditorStore {
   }
 
   clearEditor = () => {
+    this.draftText = ''
     this.vditor?.setValue('')
     this.files = [];
     this.references = []

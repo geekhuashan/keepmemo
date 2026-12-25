@@ -39,7 +39,8 @@ export const AgentHost = observer(({ children }: { children: ReactNode }) => {
       const count = await api.agentDraft.count.query();
       if (current === revision.current) setPending(count);
     } catch {
-      // Older instances still support handing off selected notes as plain text.
+      // Clear stale badge if drafts endpoint is unreachable.
+      if (current === revision.current) setPending(0);
     }
   }, [user.id, blinko.isOnline]);
 

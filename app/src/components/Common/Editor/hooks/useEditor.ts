@@ -78,8 +78,8 @@ const updateVditorHighlightConfig = (vditorInstance: Vditor, theme: string): voi
 /**
  * Apply theme class to editor element for CSS-based theme support (ABCJS, mindmap)
  */
-const applyThemeToEditor = (mode: string, theme: string): void => {
-  const editorElement = document.querySelector(`#vditor-${mode}`) as HTMLElement;
+const applyThemeToEditor = (domId: string, theme: string): void => {
+  const editorElement = document.getElementById(domId) as HTMLElement;
   if (editorElement) {
     if (theme === 'dark') {
       editorElement.classList.add('vditor-theme-dark');
@@ -100,12 +100,12 @@ const applyThemeToEditor = (mode: string, theme: string): void => {
  */
 const renderAllVditorContent = (
   editorElement: HTMLElement | null,
-  mode: string,
+  domId: string,
   theme: string,
   vditorInstance?: Vditor
 ) => {
   if (!editorElement) {
-    const element = document.querySelector(`#vditor-${mode}`);
+    const element = document.getElementById(domId);
     if (!element) return;
     editorElement = element as HTMLElement;
   }
@@ -183,7 +183,8 @@ export const useEditorInit = (
   onSend: (args: OnSendContentType) => Promise<void | boolean>,
   mode: 'create' | 'edit' | 'comment',
   originReference: number[] = [],
-  content: string
+  content: string,
+  domId: string = `vditor-${mode}`
 ) => {
   const { t } = useTranslation()
   const isPc = useMediaQuery('(min-width: 768px)')
@@ -198,6 +199,9 @@ export const useEditorInit = (
       store.vditor?.destroy();
       store.vditor = null
     }
+    store.domId = domId;
+    store.isReady = false;
+    store.draftText = content || '';
 
     // Insert Vditor icons script
     if (!document.getElementById('vditor-icons-injected')) {
@@ -380,7 +384,7 @@ export const useEditorInit = (
     // This is key: load CSS before vditor initialization to ensure styles are available when code highlighting renders
     updateHighlightCSS(theme, cdn);
     
-    const vditor = new Vditor("vditor" + "-" + mode, {
+    const vditor = new Vditor(domId, {
       width: '100%',
       "toolbar": isPc ? ToolbarPC : ToolbarMobile,
       mode: store.viewMode === 'raw' ? 'sv' : store.viewMode,
@@ -401,14 +405,15 @@ export const useEditorInit = (
         ...i18nEditor(t)
       },
       input: (value) => {
+        store.draftText = value;
         onChange?.(value)
         // Re-render all content when content changes (for preview mode)
         if (store.viewMode !== 'raw') {
           setTimeout(() => {
             const inputTheme = currentTheme || RootStore.Get(UserStore).theme || 'light';
-            renderAllVditorContent(null, mode, inputTheme, vditor);
+            renderAllVditorContent(null, domId, inputTheme, vditor);
             // Apply theme class to editor for ABCJS and mindmap dark mode support
-            applyThemeToEditor(mode, inputTheme);
+            applyThemeToEditor(domId, inputTheme);
           }, 100);
         }
       },
@@ -463,7 +468,10 @@ export const useEditorInit = (
         }
       },
       after: () => {
-        vditor.setValue(content);
+        const latestContent = store.draftText || content;
+        vditor.setValue(latestContent);
+        store.draftText = latestContent;
+        store.isReady = true;
         store.init({
           onChange,
           onSend,
@@ -473,7 +481,7 @@ export const useEditorInit = (
 
         // Handle raw markdown mode (hide preview)
         if (store.viewMode === 'raw') {
-          const previewElement = document.querySelector(`#vditor-${mode} .vditor-preview`);
+          const previewElement = document.getElementById(domId)?.querySelector('.vditor-preview');
           if (previewElement) {
             (previewElement as HTMLElement).style.display = 'none';
           }
@@ -482,12 +490,12 @@ export const useEditorInit = (
         // Render all supported content types in preview
         // Use currentTheme to ensure correct theme is used
         const finalTheme = currentTheme || theme;
-        renderAllVditorContent(null, mode, finalTheme, vditor);
+        renderAllVditorContent(null, domId, finalTheme, vditor);
         // Apply theme class to editor for ABCJS and mindmap dark mode support
-        applyThemeToEditor(mode, finalTheme);
+        applyThemeToEditor(domId, finalTheme);
 
         // Keep the feed readable on touch tablets until the user taps the composer.
-        const inlineComposer = document.getElementById(`vditor-${mode}`)?.closest('.keepmemo-composer-shell');
+        const inlineComposer = document.getElementById(domId)?.closest('.keepmemo-composer-shell');
         if (inlineComposer && navigator.maxTouchPoints > 0) return;
         if (isPc) store.focus();
         else FocusEditorFixMobile();
@@ -495,11 +503,12 @@ export const useEditorInit = (
     });
     // Clear the effect
     return () => {
+      store.isReady = false;
       store.vditor?.destroy();
       store.vditor = null;
     };
 
-  }, [mode, blinko.config.value?.toolbarVisibility, store.viewMode, isPc]);
+  }, [mode, domId, blinko.config.value?.toolbarVisibility, store.viewMode, isPc]);
 
   // Update vditor theme configuration when theme changes
   useEffect(() => {
@@ -513,7 +522,7 @@ export const useEditorInit = (
       updateVditorHighlightConfig(store.vditor, currentTheme);
       
       // Re-render code highlighting
-      const editorElement = document.querySelector(`#vditor-${mode}`) as HTMLElement;
+      const editorElement = document.getElementById(domId) as HTMLElement;
       if (editorElement) {
         const previewElement = editorElement.querySelector('.vditor-preview') as HTMLElement;
         const targetElement = previewElement || editorElement;
@@ -524,17 +533,20 @@ export const useEditorInit = (
         }, targetElement, cdn);
         
         // Apply theme class for ABCJS and mindmap dark mode support
-        applyThemeToEditor(mode, currentTheme);
+        applyThemeToEditor(domId, currentTheme);
       }
     }
-  }, [currentTheme, store.vditor, mode]);
+  }, [currentTheme, store.vditor, domId]);
 
   // Update vditor content when content changes (for edit mode when note changes)
   useEffect(() => {
-    if (store.vditor && content !== undefined) {
-      const currentValue = store.vditor.getValue();
-      if (currentValue !== content) {
-        store.vditor.setValue(content);
+    if (content !== undefined && content !== store.draftText) {
+      store.draftText = content;
+      if (store.isReady && store.vditor) {
+        const currentValue = store.vditor.getValue();
+        if (currentValue !== content) {
+          store.vditor.setValue(content);
+        }
       }
     }
   }, [content, store.vditor]);
@@ -692,8 +704,8 @@ export const useEditorEvents = (store: EditorStore) => {
       store.viewMode = mode;
 
       // Handle preview visibility for raw mode
-      const editorId = `vditor-${store.mode}`;
-      const previewElement = document.querySelector(`#${editorId} .vditor-preview`);
+      const targetDomId = store.domId || `vditor-${store.mode}`;
+      const previewElement = document.getElementById(targetDomId)?.querySelector('.vditor-preview');
       if (previewElement) {
         if (mode === 'raw') {
           (previewElement as HTMLElement).style.display = 'none';
@@ -702,9 +714,9 @@ export const useEditorEvents = (store: EditorStore) => {
           // Re-render all content when switching to preview mode
           setTimeout(() => {
             const currentTheme = RootStore.Get(UserStore).theme;
-            renderAllVditorContent(null, store.mode, currentTheme, store.vditor || undefined);
+            renderAllVditorContent(null, targetDomId, currentTheme, store.vditor || undefined);
             // Apply theme class for ABCJS and mindmap dark mode support
-            applyThemeToEditor(store.mode, currentTheme);
+            applyThemeToEditor(targetDomId, currentTheme);
           }, 100);
         }
       }

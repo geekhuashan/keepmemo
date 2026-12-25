@@ -108,6 +108,20 @@ const Home = observer(() => {
     scrollAreaRef.current?.scrollTo(0);
   }, [location.search]);
 
+  // Flomo-style Cmd+/ (or Ctrl+/) shortcut to focus top quick composer
+  useEffect(() => {
+    if (!showEditor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === '/') {
+        event.preventDefault();
+        scrollAreaRef.current?.scrollTo(0);
+        import('@/lib/event').then(({ eventBus }) => eventBus.emit('composer:focus'));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showEditor]);
+
   return (
     <div className="keepmemo-flomo-home">
       {legacyDrafts && blinko.draftScope && (

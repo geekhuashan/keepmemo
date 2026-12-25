@@ -64,7 +64,7 @@ export const BlinkoNotification = observer(() => {
     }
   }, [user.isLogin, blinko.isOnline, blinko.updateTicker]);
 
-  if (store.unreadCount.value === 0 || blinko.config.value?.isHiddenNotification) {
+  if (!store.unreadCount.value || blinko.config.value?.isHiddenNotification) {
     return null
   }
 

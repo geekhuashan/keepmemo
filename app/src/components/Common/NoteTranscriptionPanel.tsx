@@ -129,12 +129,11 @@ export const NoteTranscriptionPanel = ({
     setInsertingId(record.id);
     try {
       const nextContent = noteContent.trim()
-        ? `${noteContent.trim()}\n\n---\n\n### Voice transcript\n\n${text}`
-        : `### Voice transcript\n\n${text}`;
+        ? `${noteContent.trim()}\n\n${text}`
+        : text;
 
       await api.notes.upsert.mutate({
         id: noteId,
-        type: -1,
         content: nextContent,
         attachments: attachments.map(attachment => ({
           name: attachment.name,
@@ -185,6 +184,7 @@ export const NoteTranscriptionPanel = ({
         {records.map(record => {
           const text = drafts[record.id] ?? record.editedText ?? record.rawText;
           const canEditText = record.status === 'completed' || Boolean(text);
+          const alreadyMatchingBody = Boolean(text.trim()) && noteContent.trim() === text.trim();
 
           return (
             <div key={record.id} className="keepmemo-transcription-record rounded-lg border border-divider bg-background p-3">
@@ -216,7 +216,7 @@ export const NoteTranscriptionPanel = ({
                     {t('save', '保存')}
                   </Button>
                 )}
-                {text.trim() && (
+                {text.trim() && !alreadyMatchingBody && (
                   <Button
                     size="sm"
                     color="primary"

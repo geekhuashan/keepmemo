@@ -80,6 +80,7 @@ export class BlinkoStore implements Store {
   curSelectedNote: Note | null = null;
   curMultiSelectIds: number[] = [];
   isMultiSelectMode: boolean = false;
+  editingNoteId: number | null = null;
   fullscreenEditorNoteId: number | null = null;
   forceQuery: number = 0;
   allTagRouter = {

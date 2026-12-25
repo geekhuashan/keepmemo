@@ -20,6 +20,7 @@ import { PluginRender } from "@/store/plugin/pluginRender";
 import { useLocation } from "react-router-dom";
 import { SwipeableCard } from "./SwipeableCard";
 import { api } from "@/lib/trpc";
+import { BlinkoEditor } from "../BlinkoEditor";
 import { FullscreenEditor } from "./FullscreenEditor";
 
 
@@ -49,9 +50,10 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   const pluginApi = RootStore.Get(PluginApiStore);
   const { pathname } = useLocation();
   const [isFullscreenEditorOpen, setIsFullscreenEditorOpen] = useState(false);
+  const isInlineEditing = !isShareMode && !!blinkoItem.id && blinko.editingNoteId === blinkoItem.id;
 
-  // Set isExpand flag to prevent drag when fullscreen editor is open for this note
-  blinkoItem.isExpand = blinko.fullscreenEditorNoteId === blinkoItem.id;
+  // Set isExpand flag to prevent drag when fullscreen or inline editor is open for this note
+  blinkoItem.isExpand = blinko.fullscreenEditorNoteId === blinkoItem.id || isInlineEditing;
 
   if (forceBlog) {
     blinkoItem.isBlog = true
@@ -86,8 +88,12 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
-    if (isShareMode) return;
+    if (isShareMode || isInlineEditing) return;
     blinko.curSelectedNote = _.cloneDeep(blinkoItem);
+    if (isPc && blinkoItem.id && !blinkoItem.isBlog && !blinkoItem.isOffline) {
+      blinko.editingNoteId = blinkoItem.id;
+      return;
+    }
     ShowEditBlinkoModel();
     FocusEditorFixMobile()
   };
@@ -134,14 +140,28 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
                 ${className}
               `}
             >
-              <div className="w-full">
+              <div className="w-full" onClick={isInlineEditing ? e => e.stopPropagation() : undefined}>
                 <CardHeader blinkoItem={blinkoItem} blinko={blinko} isShareMode={isShareMode} isExpanded={defaultExpanded} account={account} />
 
-                {blinkoItem.isBlog && (
-                  <CardBlogBox blinkoItem={blinkoItem} isExpanded={defaultExpanded} />
-                )}
+                {isInlineEditing ? (
+                  <div className="keepmemo-inline-editor mt-1">
+                    <BlinkoEditor
+                      mode="edit"
+                      targetNote={blinkoItem}
+                      withoutOutline
+                      onSended={() => { blinko.editingNoteId = null; }}
+                      onCancel={() => { blinko.editingNoteId = null; }}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {blinkoItem.isBlog && (
+                      <CardBlogBox blinkoItem={blinkoItem} isExpanded={defaultExpanded} />
+                    )}
 
-                {!blinkoItem.isBlog && <NoteContent blinkoItem={blinkoItem} blinko={blinko} isExpanded={defaultExpanded} isShareMode={isShareMode} />}
+                    {!blinkoItem.isBlog && <NoteContent blinkoItem={blinkoItem} blinko={blinko} isExpanded={defaultExpanded} isShareMode={isShareMode} />}
+                  </>
+                )}
 
                 {/* Custom Footer Slots */}
                 {pluginApi.customCardFooterSlots
@@ -167,9 +187,13 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
                     </div>
                   ))}
 
-                <CardFooter blinkoItem={blinkoItem} blinko={blinko} isShareMode={isShareMode} />
-                {!blinko.config.value?.isHideCommentInCard && blinkoItem.comments && blinkoItem.comments.length > 0 && (
-                  <SimpleCommentList blinkoItem={blinkoItem} />
+                {!isInlineEditing && (
+                  <>
+                    <CardFooter blinkoItem={blinkoItem} blinko={blinko} isShareMode={isShareMode} />
+                    {!blinko.config.value?.isHideCommentInCard && blinkoItem.comments && blinkoItem.comments.length > 0 && (
+                      <SimpleCommentList blinkoItem={blinkoItem} />
+                    )}
+                  </>
                 )}
               </div>
             </Card>

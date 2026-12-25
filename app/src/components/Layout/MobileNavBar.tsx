@@ -17,19 +17,19 @@ export const MobileNavBar = observer(() => {
   if (blinko.config.value?.isHiddenMobileBar || blinko.isMultiSelectMode) return null;
 
   return (
-    <nav className="blinko-bottom-bar keepmemo-mobile-nav">
+    <nav className="blinko-bottom-bar keepmemo-mobile-nav keepmemo-mobile-nav-4">
       <Link to="/" aria-current={pathname === '/' && !secondaryActive ? 'page' : undefined}>
-        <Icon icon="ri:file-list-3-line" width={22} height={22} />
+        <Icon icon="ri:file-list-3-line" width={21} height={21} />
         <span>{t('memo-count')}</span>
       </Link>
       <Link to={review ? '/review' : '/?path=todo'} aria-current={secondaryActive ? 'page' : undefined}>
-        <Icon icon={review ? 'tabler:cards' : 'tabler:list-check'} width={22} height={22} />
+        <Icon icon={review ? 'tabler:cards' : 'tabler:list-check'} width={21} height={21} />
         <span>{review ? t('review-short') : t('todo')}</span>
       </Link>
       <BlinkoAddButton compact />
       <button type="button" onClick={() => agent.open()} aria-label={t('agent-title')}>
-        <Icon icon="tabler:stars" width={22} height={22} />
-        <span>Agent</span>
+        <Icon icon="tabler:stars" width={21} height={21} />
+        <span>{t('agent-short', '助手')}</span>
         {agent.pending > 0 && <span className="keepmemo-counter">{agent.pending}</span>}
       </button>
     </nav>

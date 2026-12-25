@@ -71,7 +71,7 @@ export default function FilterPop() {
     <Popover placement="bottom-end" isOpen={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger>
         <Button isIconOnly size="sm" variant="light" className="keepmemo-icon keepmemo-filter" aria-label={t('filter-notes')} title={t('filter-notes')}>
-          <Icon icon="tabler:filter-bolt" width="21" height="21" />
+          <Icon icon="tabler:adjustments-horizontal" width="19" height="19" />
         </Button>
       </PopoverTrigger>
       <PopoverContent>

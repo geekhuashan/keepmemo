@@ -7,38 +7,39 @@
 }
 
 .keepmemo-review-bar, .keepmemo-deck.swiper {
-  width: min(84%, 560px);
+  width: min(92%, 600px);
   margin: 0 auto;
 }
-.keepmemo-review-bar { margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+.keepmemo-review-bar { margin-bottom: 14px; font-variant-numeric: tabular-nums; }
 .keepmemo-review-bar button:disabled { opacity: .35; cursor: default; }
-.keepmemo-deck.swiper { height: clamp(240px, calc(100dvh - 330px), 480px); }
+.keepmemo-deck.swiper { height: auto; min-height: 170px; max-height: min(64dvh, 460px); }
 .keepmemo-review-card.swiper-slide {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  height: auto;
+  min-height: 170px;
+  max-height: min(62dvh, 440px);
   overflow: hidden;
-  border-radius: 15px;
-  padding: 18px 24px 24px;
+  border-radius: 14px;
+  padding: 18px 22px 22px;
   background: var(--keepmemo-surface);
-  box-shadow: 0 3px 14px rgb(25 48 35 / 6%);
+  box-shadow: 0 2px 10px rgb(25 48 35 / 4%);
   border: 1px solid var(--keepmemo-line);
 }
 .keepmemo-review-meta { gap: 12px; flex-wrap: wrap; }
 .keepmemo-review-card:not(.swiper-slide-active) > * { visibility: hidden; }
 .keepmemo-review-card .keepmemo-note-body { min-height: 0; overflow: auto; }
-.keepmemo-review-actions { justify-content: center; gap: 12px; margin: 24px 0; }
+.keepmemo-review-actions { justify-content: center; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
 .keepmemo-review-actions button:not(.bg-primary) {
-  color: var(--keepmemo-muted);
+  color: var(--keepmemo-ink);
   background: var(--keepmemo-surface);
   border: 1px solid var(--keepmemo-line);
 }
-.keepmemo-review-actions button:hover { color: var(--keepmemo-accent); background: var(--keepmemo-tint); }
+.keepmemo-review-actions button:not(.bg-primary):hover { color: var(--keepmemo-accent); background: var(--keepmemo-tint); }
 @media (max-width: 767px) {
-  .keepmemo-deck.swiper { height: clamp(210px, calc(100dvh - 312px), 480px); }
-  .keepmemo-review-card.swiper-slide { padding: 8px 16px 16px; gap: 8px; }
+  .keepmemo-deck.swiper { min-height: 150px; max-height: min(58dvh, 400px); }
+  .keepmemo-review-card.swiper-slide { padding: 14px 16px 18px; gap: 10px; }
   .keepmemo-review-meta { font-size: 12px; gap: 5px; }
-  .keepmemo-review-meta span { display: none; }
-  .keepmemo-review-actions { gap: clamp(6px, 3vw, 14px); margin: 18px 0; }
-  .keepmemo-review-actions button { width: 46px; height: 46px; }
+  .keepmemo-review-actions { gap: 8px; margin: 16px 0; }
 }

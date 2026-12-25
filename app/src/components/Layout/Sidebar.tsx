@@ -84,11 +84,12 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
   const collapsed = !drawer && base.isSidebarCollapsed;
   const routerInfo = { pathname: location.pathname, searchParams };
   const isToday = location.pathname === '/' && searchParams.get('from') === today && !searchParams.has('to');
-  const extraRoutes = base.routerList.filter(route => ['blinko', 'notes', 'analytics', 'resources', 'archived', 'trash', 'hub', 'AI'].includes(route.title));
-  const titles = { notes: t('long-notes'), blinko: t('quick-capture'), AI: t('agent-chat') };
-  const reviewCount = blinko.dailyReviewNoteList.value?.length;
+  const extraRoutes = base.routerList.filter(route => ['AI', 'analytics', 'resources', 'archived', 'trash', 'hub'].includes(route.title));
+  const titles: Record<string, string> = { AI: t('agent-chat') };
   const showReview = !blinko.config.value?.isCloseDailyReview;
   const openMore = more || extraRoutes.some(route => base.isSideBarActive(routerInfo, route));
+  const accountLabel = user.nickname || user.name || '';
+  const brandTitle = t('blinko', '先记着');
 
   useEffect(() => {
     const rollover = window.setTimeout(() => setToday(dayjs().format('YYYY-MM-DD')),
@@ -107,18 +108,21 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
 
   return (
     <aside style={{ width: drawer ? '100%' : base.sideBarWidth }}
-      className={`keepmemo-flomo-sidebar ${collapsed ? 'keepmemo-sidebar-collapsed' : ''}`}>
+      className={`keepmemo-flomo-sidebar ${drawer ? 'keepmemo-drawer-sidebar' : ''} ${collapsed ? 'keepmemo-sidebar-collapsed' : ''}`}>
       {!drawer && !collapsed && <div className="keepmemo-resize" onMouseDown={base.startResizing} />}
       <div className="keepmemo-profile">
         {collapsed ? (
           <button type="button" onClick={base.toggleSidebar} aria-label={t('expand-sidebar')} title={t('expand-sidebar')}>
-            <img src="/logo.svg" alt="KeepMemo" width={34} height={34} />
+            <img src="/logo.svg" alt="KeepMemo" width={32} height={32} />
           </button>
         ) : (
           <>
-            <Link to="/settings" onClick={onItemClick}>
-              <img src="/logo.svg" alt="KeepMemo" width={34} height={34} />
-              <span>{user.nickname || user.name || 'KeepMemo'}</span>
+            <Link to="/settings" onClick={onItemClick} className="keepmemo-brand-link">
+              <img src="/logo.svg" alt="KeepMemo" width={32} height={32} />
+              <div className="keepmemo-brand-text">
+                <strong>{brandTitle}</strong>
+                {accountLabel && accountLabel !== brandTitle && accountLabel !== 'KeepMemo' && <small>{accountLabel}</small>}
+              </div>
             </Link>
             <button type="button" className="keepmemo-icon" onClick={onItemClick || base.toggleSidebar}
               aria-label={drawer ? t('close') : t('collapse-sidebar')}>
@@ -133,8 +137,8 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
           {navItem('all', '/', 'ri:file-list-3-line', t('all-notes'),
             location.pathname === '/' && !isToday && !searchParams.has('tagId') && ['all', null].includes(searchParams.get('path')))}
           {navItem('today', '/?path=all&from=' + today, 'ri:calendar-check-line', t('today'), isToday)}
+          {showReview && navItem('review', '/review', 'tabler:cards', t('daily-review'), location.pathname === '/review')}
           {navItem('todo', '/?path=todo', 'tabler:list-check', t('todo'), searchParams.get('path') === 'todo')}
-          {showReview && navItem('review', '/review', 'tabler:cards', t('daily-review'), location.pathname === '/review', reviewCount)}
           <button type="button" className="keepmemo-nav-item" data-keepmemo-route="agent" title={t('agent-title')}
             onClick={() => { onItemClick?.(); agent.open(); }}>
             <Icon icon="tabler:stars" width={20} height={20} />
@@ -156,7 +160,9 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
         </nav>
         {!collapsed && !!blinko.tagList.value?.listTags.length && <TagListPanel />}
       </div>
-      {navItem('settings', '/settings', 'tabler:settings', t('settings'), location.pathname === '/settings')}
+      <div className="keepmemo-sidebar-footer">
+        {navItem('settings', '/settings', 'tabler:settings', t('settings'), location.pathname === '/settings')}
+      </div>
     </aside>
   );
 });

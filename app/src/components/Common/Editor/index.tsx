@@ -47,10 +47,12 @@ type IProps = {
   hiddenToolbar?: boolean,
   withoutOutline?: boolean,
   initialData?: { file?: File, text?: string },
-  showTopToolbar?: boolean
+  showTopToolbar?: boolean,
+  onCancel?: () => void,
+  editorId?: string
 }
 
-const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false }: IProps) => {
+const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles, originReference = [], mode, onHeightChange, hiddenToolbar = false, withoutOutline = false, initialData, showTopToolbar = false, onCancel, editorId }: IProps) => {
   const cardRef = React.useRef(null)
   const isPc = useMediaQuery('(min-width: 768px)')
   const store = useLocalObservable(() => new EditorStore())
@@ -73,29 +75,39 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
     };
   }, [openPopover]);
 
+  useEffect(() => {
+    if (mode !== 'create') return;
+    const handleFocus = () => store.focus();
+    const handleQuote = (noteId: number) => {
+      if (typeof noteId === 'number' && noteId > 0) {
+        store.addReference(noteId);
+        window.setTimeout(() => store.focus(), 40);
+      }
+    };
+    eventBus.on('composer:focus', handleFocus);
+    eventBus.on('composer:quote-note', handleQuote);
+    return () => {
+      eventBus.off('composer:focus', handleFocus);
+      eventBus.off('composer:quote-note', handleQuote);
+    };
+  }, [mode, store]);
+
   // Render toolbar to top when showTopToolbar is true
   const renderToolbar = () => {
     if (!hiddenToolbar) {
       return (
         <>
-          {(!compact || isPc) && <NoteTypeButton
-            noteType={store.noteType}
-            setNoteType={(noteType) => {
-              store.noteType = noteType
-            }}
-          />}
-          <HashtagButton store={store} content={content} />
+          <HashtagButton store={store} content={store.draftText || content} />
           <UploadButtons
             getInputProps={getInputProps}
             open={open}
             onFileUpload={store.uploadFiles}
           />
+          <ReferenceButton store={store} />
           {compact && <IconButton icon={moreTools ? 'tabler:x' : 'ri:more-fill'}
             tooltip={moreTools ? t('close') : t('more')} onClick={() => setMoreTools(value => !value)} />}
           {(!compact || moreTools) && (
             <div className={compact ? 'keepmemo-extra-tools' : 'flex gap-1 items-center'}>
-              {compact && !isPc && <NoteTypeButton noteType={store.noteType} setNoteType={type => { store.noteType = type; }} />}
-              <ReferenceButton store={store} />
               <ResourceReferenceButton store={store} />
               {blinko.config.value?.mainModelId && <AIWriteButton />}
               {compact && <ViewModeButton viewMode={store.viewMode} />}
@@ -134,10 +146,15 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
   };
 
   const renderRightToolbar = () => (
-    <div className='flex items-center gap-1 ml-auto'>
-      {store.showIsEditText && <div className="text-red-500 text-xs mr-2">{t('edited')}</div>}
-      {isPc && !showTopToolbar && <FullScreenButton isFullscreen={store.isFullscreen} onClick={handleFullScreenToggle} />}
-      {!compact && <ViewModeButton viewMode={store.viewMode} />}
+    <div className='flex items-center gap-1.5 ml-auto'>
+      {store.showIsEditText && !onCancel && <div className="text-desc text-xs mr-1">{t('edited')}</div>}
+      {onCancel && (
+        <button type="button" className="keepmemo-cancel-edit" onClick={onCancel}>
+          {t('cancel')}
+        </button>
+      )}
+      {isPc && !showTopToolbar && !onCancel && <FullScreenButton isFullscreen={store.isFullscreen} onClick={handleFullScreenToggle} />}
+      {!compact && !onCancel && <ViewModeButton viewMode={store.viewMode} />}
       <SendButton store={store} isSendLoading={isSendLoading} />
     </div>
   );
@@ -163,7 +180,8 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
     initalContent = initialData.text
   }
 
-  useEditorInit(store, onChange, onSend, mode, originReference, initalContent);
+  const domId = editorId || `vditor-${mode}`;
+  useEditorInit(store, onChange, onSend, mode, originReference, initalContent, domId);
   useEditorEvents(store);
   useEditorFiles(store, blinko, originFiles);
   useEditorHeight(onHeightChange, blinko, content, store);
@@ -238,7 +256,30 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
           className={`overflow-visible relative ${showTopToolbar ? 'flex-1 flex flex-col min-h-0' : ''}`}
           onKeyDown={() => onHeightChange?.()}>
 
-            <div id={`vditor-${mode}`} className={`vditor ${showTopToolbar ? 'flex-1 overflow-hidden flex flex-col fullscreen-editor' : ''}`} />
+            {!store.isReady && (
+              <textarea
+                ref={el => { store.fallbackTextarea = el; }}
+                className="keepmemo-fallback-textarea"
+                rows={mode === 'edit' ? Math.min(10, Math.max(3, (store.draftText || content || '').split('\n').length)) : 3}
+                value={store.draftText}
+                placeholder={mode === 'create' ? t('capture-placeholder') : t('i-have-a-new-idea')}
+                aria-label={mode === 'create' ? t('capture-placeholder') : t('edit')}
+                onChange={e => {
+                  store.setFallbackText(e.target.value);
+                  onHeightChange?.();
+                }}
+                onKeyDown={e => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void store.handleSend();
+                  } else if (e.key === 'Escape' && onCancel) {
+                    e.preventDefault();
+                    onCancel();
+                  }
+                }}
+              />
+            )}
+            <div id={domId} className={`vditor ${!store.isReady ? 'keepmemo-vditor-pending' : ''} ${showTopToolbar ? 'flex-1 overflow-hidden flex flex-col fullscreen-editor' : ''}`} />
           {store.files.length > 0 && (
             <div className='w-full my-2 attachment-container'>
               <AttachmentsRender files={store.files} onReorder={handleFileReorder} />
