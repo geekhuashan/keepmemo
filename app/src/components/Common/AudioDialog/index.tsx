@@ -247,9 +247,9 @@ export const MyAudioRecorder = ({ onComplete }: MyAudioRecorderProps) => {
 
   const handleComplete = useCallback(() => {
     if (recordingBlob) {
-      const isMP4 = recordingBlob.type === 'audio/mp4';
-      const extension = isMP4 ? 'mp4' : 'webm';
-      const mimeType = isMP4 ? 'audio/mp4' : 'audio/webm';
+      const isMP4 = recordingBlob.type.toLowerCase().startsWith('audio/mp4');
+      const extension = isMP4 ? 'm4a' : 'webm';
+      const mimeType = isMP4 ? 'audio/m4a' : 'audio/webm';
       const file = new File([recordingBlob], `my_recording_${Date.now()}.${extension}`, {
         type: mimeType
       });

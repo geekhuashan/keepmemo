@@ -1180,20 +1180,27 @@ export const noteRouter = router({
           // Process audio attachments if voice model is configured
           if (config?.voiceModelId && attachments.length > 0) {
             try {
-              // Check if there are any audio attachments
               const audioAttachments = attachments.filter(attachment =>
-                AiService.isAudio(attachment.name || attachment.path)
+                AiService.isAudio(attachment.name || attachment.path, attachment.type)
               );
 
               if (audioAttachments.length > 0) {
-                // Run audio transcription asynchronously to not block the response
-                AiService.processNoteAudioAttachments({
-                  noteId: note.id,
-                  attachments: audioAttachments,
-                  voiceModelId: config.voiceModelId,
-                  accountId: Number(ctx.id),
-                }).then(({ success, transcriptions }) => {
-                  if (success && transcriptions.length > 0) {
+                const totalAudioBytes = audioAttachments.reduce(
+                  (sum, item) => sum + (Number(item.size) || 0),
+                  0
+                );
+
+                const transcribeJob = (async () => {
+                  try {
+                    const { success, transcriptions } = await AiService.processNoteAudioAttachments({
+                      noteId: note.id,
+                      attachments: audioAttachments,
+                      voiceModelId: config.voiceModelId!,
+                      accountId: Number(ctx.id),
+                    });
+
+                    if (!success || transcriptions.length === 0) return;
+
                     const transcriptionText = transcriptions
                       .map(t => (t.noteMarkdown || t.transcription).trim())
                       .filter(Boolean)
@@ -1201,7 +1208,7 @@ export const noteRouter = router({
 
                     if (!transcriptionText) return;
 
-                    prisma.$transaction(async (tx) => {
+                    const { appended, content: nextContent } = await prisma.$transaction(async (tx) => {
                       const latestNote = await tx.notes.findFirst({
                         where: { id: note.id, accountId: Number(ctx.id) },
                         select: { content: true, createdAt: true },
@@ -1211,36 +1218,43 @@ export const noteRouter = router({
                         return { appended: false, content: latestNote?.content || '' };
                       }
 
-                      const content = transcriptionText;
                       await tx.notes.update({
                         where: { id: note.id },
-                        data: { content },
+                        data: { content: transcriptionText },
                       });
-                      await linkNoteTags(tx, getNoteTagTree(content), Number(ctx.id), note.id);
-                      return { appended: true, content };
-                    }).then(({ appended, content }) => {
-                      if (!appended) {
-                        console.log(`Stored transcription for note ${note.id} without changing edited note content`);
-                        return;
-                      }
-
-                      console.log(`Added transcription to note ${note.id}`);
-                      if (config?.embeddingModelId) {
-                        AiService.embeddingUpsert({
-                          id: note.id,
-                          content,
-                          type: 'update',
-                          createTime: note.createdAt!,
-                          updatedAt: new Date(),
-                        });
-                      }
-                    }).catch((err) => {
-                      console.error('Error updating note with transcription:', err);
+                      await linkNoteTags(tx, getNoteTagTree(transcriptionText), Number(ctx.id), note.id);
+                      return { appended: true, content: transcriptionText };
                     });
+
+                    if (!appended) {
+                      console.log(`Stored transcription for note ${note.id} without changing edited note content`);
+                      return;
+                    }
+
+                    note.content = nextContent;
+                    console.log(`Added transcription to note ${note.id}`);
+                    if (config?.embeddingModelId) {
+                      AiService.embeddingUpsert({
+                        id: note.id,
+                        content: nextContent,
+                        type: 'update',
+                        createTime: note.createdAt!,
+                        updatedAt: new Date(),
+                      });
+                    }
+                  } catch (err) {
+                    console.error('Error in audio transcription:', err);
                   }
-                }).catch((err) => {
-                  console.error('Error in audio transcription:', err);
-                });
+                })();
+
+                // For short/medium voice notes (<= 8 MB), wait up to 35s so mobile/web clients
+                // immediately render the structured note body and diarized transcript on save.
+                if (totalAudioBytes <= 8 * 1024 * 1024) {
+                  await Promise.race([
+                    transcribeJob,
+                    new Promise<void>(resolve => setTimeout(resolve, 35_000)),
+                  ]);
+                }
               }
             } catch (error) {
               console.error('Failed to start audio transcription:', error);

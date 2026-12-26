@@ -32,10 +32,13 @@ export function isImage(filePath: string): boolean {
   return imageExtensions.some((ext) => filePath.toLowerCase().endsWith(ext));
 }
 
-export function isAudio(filePath: string): boolean {
+export function isAudio(filePath: string, mimeType?: string | null): boolean {
+  if (mimeType && mimeType.toLowerCase().startsWith('audio/')) return true;
   if (!filePath) return false;
+  const lower = filePath.toLowerCase();
+  if (/my_recording_.*\.mp4$/.test(lower)) return true;
   const audioExtensions = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.wma', '.opus', '.webm'];
-  return audioExtensions.some((ext) => filePath.toLowerCase().endsWith(ext));
+  return audioExtensions.some((ext) => lower.endsWith(ext));
 }
 
 export class AiService {
@@ -657,7 +660,7 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
   }> {
     try {
       const audioAttachments = attachments.filter(attachment =>
-        this.isAudio(attachment.name || attachment.path)
+        this.isAudio(attachment.name || attachment.path, attachment.type)
       );
 
       if (audioAttachments.length === 0) {

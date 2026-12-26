@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Textarea } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { api } from '@/lib/trpc';
@@ -25,7 +25,7 @@ interface NoteTranscriptionPanelProps {
 const isAudioAttachment = (attachment: Attachment) => {
   const type = attachment.type?.toLowerCase() || '';
   const name = attachment.name?.toLowerCase() || '';
-  return type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|webm|flac|opus)$/i.test(name);
+  return type.startsWith('audio/') || /my_recording_.*\.mp4$/i.test(name) || /\.(mp3|wav|m4a|aac|ogg|webm|flac|opus)$/i.test(name);
 };
 
 const getStatusLabel = (status: string, t: (key: string, fallback: string) => string) => {
@@ -51,25 +51,56 @@ export const NoteTranscriptionPanel = ({
   const [insertingId, setInsertingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const hadPendingRef = useRef(false);
+  const emptyPollAttemptsRef = useRef(0);
   const hasAudio = useMemo(() => attachments.some(isAudioAttachment), [attachments]);
   const hasPendingRecord = records.some(record => record.status === 'pending' || record.status === 'processing');
 
-  const loadRecords = async () => {
+  const syncLatestNoteContent = async () => {
+    if (!noteId || !onNoteContentChange) return;
+    for (const delayMs of [250, 900]) {
+      await new Promise(resolve => window.setTimeout(resolve, delayMs));
+      try {
+        const latest = await api.notes.detail.query({ id: noteId });
+        if (latest && typeof latest.content === 'string' && latest.content !== noteContent) {
+          onNoteContentChange(latest.content);
+          return;
+        }
+      } catch {
+        // ignore transient detail fetch errors
+      }
+    }
+  };
+
+  const loadRecords = async (forceRefreshId?: number) => {
     if (!noteId || !hasAudio || isShareMode) return;
     setLoading(true);
     try {
-      const result = await api.notes.transcriptions.query({ noteId });
-      setRecords(result as TranscriptionRecord[]);
+      const result = (await api.notes.transcriptions.query({ noteId })) as TranscriptionRecord[];
+      setRecords(result);
       setDrafts(previous => {
         const next = { ...previous };
         for (const record of result) {
-          if (next[record.id] === undefined) {
-            next[record.id] = record.editedText || record.rawText || '';
+          const serverText = record.editedText || record.rawText || '';
+          if (
+            forceRefreshId === record.id ||
+            next[record.id] === undefined ||
+            (!next[record.id]?.trim() && Boolean(serverText.trim()))
+          ) {
+            next[record.id] = serverText;
           }
         }
         return next;
       });
       setError(null);
+
+      const stillPending = result.some(r => r.status === 'pending' || r.status === 'processing');
+      if (stillPending) {
+        hadPendingRef.current = true;
+      } else if (hadPendingRef.current && result.some(r => r.status === 'completed')) {
+        hadPendingRef.current = false;
+        void syncLatestNoteContent();
+      }
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
@@ -78,20 +109,28 @@ export const NoteTranscriptionPanel = ({
   };
 
   useEffect(() => {
+    hadPendingRef.current = false;
+    emptyPollAttemptsRef.current = 0;
     void loadRecords();
   }, [noteId, hasAudio, isShareMode]);
 
   useEffect(() => {
-    if (!hasPendingRecord) return;
+    if (hasPendingRecord) {
+      setIsExpanded(true);
+      const interval = window.setInterval(() => {
+        void loadRecords();
+      }, 2500);
+      return () => window.clearInterval(interval);
+    }
 
-    setIsExpanded(true);
-
-    const interval = window.setInterval(() => {
-      void loadRecords();
-    }, 2500);
-
-    return () => window.clearInterval(interval);
-  }, [records, noteId, hasAudio, isShareMode]);
+    if (hasAudio && !isShareMode && records.length === 0 && !noteContent.trim() && emptyPollAttemptsRef.current < 4) {
+      const timer = window.setTimeout(() => {
+        emptyPollAttemptsRef.current += 1;
+        void loadRecords();
+      }, 1800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [records, hasPendingRecord, noteId, hasAudio, isShareMode, noteContent]);
 
   if (!noteId || !hasAudio || isShareMode) return null;
 
@@ -102,7 +141,7 @@ export const NoteTranscriptionPanel = ({
         id: record.id,
         editedText: drafts[record.id] ?? '',
       });
-      await loadRecords();
+      await loadRecords(record.id);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : String(saveError));
     } finally {
@@ -114,7 +153,8 @@ export const NoteTranscriptionPanel = ({
     setRetryingId(record.id);
     try {
       await api.notes.retryTranscription.mutate({ id: record.id });
-      await loadRecords();
+      await loadRecords(record.id);
+      void syncLatestNoteContent();
     } catch (retryError) {
       setError(retryError instanceof Error ? retryError.message : String(retryError));
     } finally {
