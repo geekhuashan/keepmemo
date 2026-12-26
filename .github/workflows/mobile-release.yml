@@ -221,6 +221,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
+          cache-on-failure: true
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
