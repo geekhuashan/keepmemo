@@ -23,10 +23,10 @@ on:
         type: boolean
         default: true
       ios_bundle_id:
-        description: 'Optional iOS Bundle ID override (default: com.keepmemo.app)'
+        description: 'iOS Bundle ID (default: app.huashan.keepmemo)'
         required: false
         type: string
-        default: ''
+        default: 'app.huashan.keepmemo'
 
 permissions:
   contents: write
@@ -267,7 +267,7 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import json, os, re
           from pathlib import Path
 
           conf_path = Path('app/src-tauri/tauri.conf.json')
@@ -298,17 +298,38 @@ jobs:
           """
           Path('app/src-tauri/gen/apple/ExportOptions.plist').write_text(export_plist)
 
-          # Update Info.plist CFBundleVersion to strictly incrementing run number
+          # Patch project.pbxproj directly so xcodebuild uses Apple Distribution + manual profile + target bundle ID
+          pbx_path = Path('app/src-tauri/gen/apple/keepmemo.xcodeproj/project.pbxproj')
+          pbx = pbx_path.read_text()
+          team_id = os.environ['APPLE_TEAM_ID']
+          profile_name = os.environ['PROFILE_NAME']
+          pbx = re.sub(
+              r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;',
+              f'PRODUCT_BUNDLE_IDENTIFIER = {bundle_id};',
+              pbx,
+          )
+          pbx = re.sub(
+              r'CODE_SIGN_IDENTITY = "[^"]+";',
+              f'CODE_SIGN_IDENTITY = "Apple Distribution";\n\t\t\t\tCODE_SIGN_STYLE = Manual;\n\t\t\t\tDEVELOPMENT_TEAM = {team_id};\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{profile_name}";',
+              pbx,
+          )
+          pbx_path.write_text(pbx)
+
+          # Update Info.plist CFBundleVersion and ITSAppUsesNonExemptEncryption for instant TestFlight processing
           plist_path = Path('app/src-tauri/gen/apple/keepmemo_iOS/Info.plist')
           plist_text = plist_path.read_text()
-          import re
           plist_text = re.sub(
               r'(<key>CFBundleVersion</key>\s*<string>)[^<]+(</string>)',
               rf'\g<1>{os.environ["BUILD_NUMBER"]}\g<2>',
               plist_text,
           )
+          if 'ITSAppUsesNonExemptEncryption' not in plist_text:
+              plist_text = plist_text.replace(
+                  '</dict>\n</plist>',
+                  '\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n</dict>\n</plist>',
+              )
           plist_path.write_text(plist_text)
-          print(f'Configured iOS bundle_id={bundle_id}, build_number={os.environ["BUILD_NUMBER"]}')
+          print(f'Configured iOS bundle_id={bundle_id}, team={team_id}, profile={profile_name}, build_number={os.environ["BUILD_NUMBER"]}')
           PY
 
       - name: Build and export signed iOS IPA
