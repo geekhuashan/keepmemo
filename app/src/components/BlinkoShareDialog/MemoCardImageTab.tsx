@@ -1,17 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Switch } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
+import { QRCodeCanvas } from 'qrcode.react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { RootStore } from '@/store';
+import { UserStore } from '@/store/user';
 import { ToastPlugin } from '@/store/module/Toast/Toast';
+import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import dayjs from '@/lib/dayjs';
 import type { Note } from '@shared/lib/types';
 
-type CardThemeKey = 'paper' | 'sage' | 'pine';
+type CardThemeKey = 'paper' | 'mint' | 'warm' | 'night';
 
 interface ThemePalette {
-  labelKey: string;
-  fallbackLabel: string;
+  label: string;
   outerBg: string;
   cardBg: string;
   cardBorder: string;
@@ -24,44 +26,52 @@ interface ThemePalette {
 
 const THEMES: Record<CardThemeKey, ThemePalette> = {
   paper: {
-    labelKey: 'share-theme-paper',
-    fallbackLabel: '素白',
-    outerBg: '#F4F5F4',
+    label: '浮墨白',
+    outerBg: '#F4F6F8',
     cardBg: '#FFFFFF',
-    cardBorder: '#E5E9E7',
-    ink: '#222826',
-    muted: '#7A8480',
-    accent: '#16875F',
-    tagBg: '#EDF6F2',
-    tagInk: '#16875F',
+    cardBorder: '#ECEFEF',
+    ink: '#2E3130',
+    muted: '#949B98',
+    accent: '#30CF79',
+    tagBg: '#EAFBF1',
+    tagInk: '#189F59',
   },
-  sage: {
-    labelKey: 'share-theme-sage',
-    fallbackLabel: '浮墨绿',
-    outerBg: '#E7F1EC',
-    cardBg: '#FAFDFB',
-    cardBorder: '#CFE3D9',
-    ink: '#1C2B25',
-    muted: '#61756C',
-    accent: '#16875F',
-    tagBg: '#E3F2EB',
-    tagInk: '#147A55',
+  mint: {
+    label: '翠微绿',
+    outerBg: '#E6F9EE',
+    cardBg: '#FFFFFF',
+    cardBorder: '#CFF0DD',
+    ink: '#23322A',
+    muted: '#738C7F',
+    accent: '#30CF79',
+    tagBg: '#EAFBF1',
+    tagInk: '#189F59',
   },
-  pine: {
-    labelKey: 'share-theme-pine',
-    fallbackLabel: '夜读',
-    outerBg: '#141918',
-    cardBg: '#1E2422',
-    cardBorder: '#2F3835',
-    ink: '#ECF1EF',
-    muted: '#8D9994',
-    accent: '#57CB9B',
-    tagBg: '#25352E',
-    tagInk: '#6AD4A8',
+  warm: {
+    label: '暖阳米',
+    outerBg: '#F6F1E9',
+    cardBg: '#FFFDF9',
+    cardBorder: '#EAE1D3',
+    ink: '#362F28',
+    muted: '#9B8E80',
+    accent: '#C98B45',
+    tagBg: '#F7EFE4',
+    tagInk: '#A36B2C',
+  },
+  night: {
+    label: '静夜黑',
+    outerBg: '#121514',
+    cardBg: '#1C201E',
+    cardBorder: '#2C3330',
+    ink: '#EAF0ED',
+    muted: '#828D87',
+    accent: '#30CF79',
+    tagBg: '#203329',
+    tagInk: '#48DB8C',
   },
 };
 
-function cleanMarkdownLines(raw: string, hideTags: boolean): { lines: string[]; tags: string[] } {
+function cleanMarkdownLines(raw: string, hideTags: boolean): { lines: string[]; tags: string[]; charCount: number } {
   const extractedTags: string[] = [];
   const tagRegex = /(?:^|\s)(#[^\s#]+)/g;
   let match: RegExpExecArray | null;
@@ -72,9 +82,8 @@ function cleanMarkdownLines(raw: string, hideTags: boolean): { lines: string[]; 
   }
 
   let processed = raw.replace(/\r\n/g, '\n');
-  if (hideTags) {
-    processed = processed.replace(/(^|\s)#[^\s#]+/g, '$1');
-  }
+  // Always strip inline tags from body text; when !hideTags we draw clean tag pills below
+  processed = processed.replace(/(^|\s)#[^\s#]+/g, '$1');
   processed = processed
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -98,7 +107,6 @@ function cleanMarkdownLines(raw: string, hideTags: boolean): { lines: string[]; 
     return line.replace(/^\s+|\s+$/g, '');
   });
 
-  // Collapse consecutive blank lines to at most 1
   const lines: string[] = [];
   for (const line of rawLines) {
     if (!line && (lines.length === 0 || lines[lines.length - 1] === '')) continue;
@@ -108,7 +116,8 @@ function cleanMarkdownLines(raw: string, hideTags: boolean): { lines: string[]; 
     lines.pop();
   }
 
-  return { lines, tags: hideTags ? [] : extractedTags };
+  const plainText = lines.join('').replace(/\s+/g, '');
+  return { lines, tags: hideTags ? [] : extractedTags, charCount: plainText.length };
 }
 
 function wrapParagraph(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -140,36 +149,52 @@ function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w:
 
 export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
   const { t } = useTranslation();
+  const user = RootStore.Get(UserStore);
   const [themeKey, setThemeKey] = useState<CardThemeKey>('paper');
-  const [hideTags, setHideTags] = useState(true);
+  const [hideTags, setHideTags] = useState(false);
+  const [showQr, setShowQr] = useState(true);
   const [dataUrl, setDataUrl] = useState<string>('');
   const [blobData, setBlobData] = useState<Blob | null>(null);
+  const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
   const rawContent = note?.content || '';
+  const authorName = user.nickname || user.name || 'KeepMemo';
+  const qrUrl = useMemo(() => {
+    if (note?.isShare && note?.shareEncryptedUrl) {
+      return `${window.location.origin}/share/${note.shareEncryptedUrl}`;
+    }
+    const base = getBlinkoEndpoint('/') || window.location.origin;
+    return base.replace(/\/+$/, '');
+  }, [note?.isShare, note?.shareEncryptedUrl]);
+
   const createdLabel = useMemo(() => {
     const dt = note?.createdAt ? dayjs(note.createdAt) : dayjs();
-    return dt.format('YYYY · MM · DD  HH:mm');
+    return dt.format('YYYY/MM/DD HH:mm');
   }, [note?.createdAt]);
+
+  const canNativeShare = useMemo(() => {
+    return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  }, []);
 
   useEffect(() => {
     const palette = THEMES[themeKey];
-    const scale = 2.5;
+    const scale = 2.6;
     const width = 540;
-    const outerPad = 32;
-    const cardPadX = 34;
-    const cardPadTop = 32;
-    const cardPadBottom = 26;
+    const outerPad = 30;
+    const cardPadX = 36;
+    const cardPadTop = 34;
+    const cardPadBottom = 28;
     const contentWidth = width - outerPad * 2 - cardPadX * 2;
-    const fontStack = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif';
+    const fontStack = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif';
 
     const measureCanvas = document.createElement('canvas');
     const mctx = measureCanvas.getContext('2d');
     if (!mctx) return;
 
     mctx.font = `400 17px ${fontStack}`;
-    const { lines: rawLines } = cleanMarkdownLines(rawContent, hideTags);
+    const { lines: rawLines, tags, charCount } = cleanMarkdownLines(rawContent, hideTags);
     const displayLines: string[] = [];
-    for (const paragraph of (rawLines.length ? rawLines : [t('no-content')])) {
+    for (const paragraph of rawLines.length ? rawLines : [t('no-content')]) {
       if (paragraph === '') {
         displayLines.push('');
       } else {
@@ -184,9 +209,10 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
       textHeight += line === '' ? blankGap : lineHeight;
     }
 
-    const headerHeight = 34;
-    const footerHeight = 44;
-    const cardHeight = Math.max(190, cardPadTop + headerHeight + textHeight + footerHeight + cardPadBottom);
+    const tagsRowHeight = tags.length > 0 ? 36 : 0;
+    const headerHeight = 36;
+    const footerHeight = showQr ? 68 : 44;
+    const cardHeight = Math.max(210, cardPadTop + headerHeight + textHeight + tagsRowHeight + footerHeight + cardPadBottom);
     const height = cardHeight + outerPad * 2;
 
     const canvas = document.createElement('canvas');
@@ -205,23 +231,23 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
     const cardY = outerPad;
     const cardW = width - outerPad * 2;
     ctx.save();
-    ctx.shadowColor = themeKey === 'pine' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(22, 46, 35, 0.06)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 6;
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardHeight, 18);
+    ctx.shadowColor = themeKey === 'night' ? 'rgba(0, 0, 0, 0.34)' : 'rgba(16, 36, 26, 0.06)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardHeight, 16);
     ctx.fillStyle = palette.cardBg;
     ctx.fill();
     ctx.restore();
 
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardHeight, 18);
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardHeight, 16);
     ctx.strokeStyle = palette.cardBorder;
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Accent bar + timestamp
+    // Flomo emerald accent bar + timestamp
     const innerX = cardX + cardPadX;
     let cursorY = cardY + cardPadTop;
-    drawRoundedRect(ctx, innerX, cursorY + 2, 18, 3.5, 2);
+    drawRoundedRect(ctx, innerX, cursorY, 22, 4, 2);
     ctx.fillStyle = palette.accent;
     ctx.fill();
 
@@ -243,22 +269,61 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
       cursorY += lineHeight;
     }
 
-    // Subtle divider & brand mark
-    const footerY = cardY + cardHeight - cardPadBottom - 16;
+    // Optional tag pills
+    if (tags.length > 0) {
+      cursorY += 8;
+      ctx.font = `500 12.5px ${fontStack}`;
+      let pillX = innerX;
+      for (const tag of tags.slice(0, 4)) {
+        const textW = ctx.measureText(tag).width;
+        const pillW = textW + 16;
+        if (pillX + pillW > cardX + cardW - cardPadX) break;
+        drawRoundedRect(ctx, pillX, cursorY, pillW, 24, 6);
+        ctx.fillStyle = palette.tagBg;
+        ctx.fill();
+        ctx.fillStyle = palette.tagInk;
+        ctx.fillText(tag, pillX + 8, cursorY + 5.5);
+        pillX += pillW + 8;
+      }
+    }
+
+    // Footer divider, author/brand signature & optional QR code
+    const dividerY = cardY + cardHeight - cardPadBottom - (showQr ? 54 : 26);
     ctx.beginPath();
-    ctx.moveTo(innerX, footerY - 12);
-    ctx.lineTo(cardX + cardW - cardPadX, footerY - 12);
+    ctx.moveTo(innerX, dividerY);
+    ctx.lineTo(cardX + cardW - cardPadX, dividerY);
     ctx.strokeStyle = palette.cardBorder;
-    ctx.lineWidth = 0.75;
+    ctx.lineWidth = 0.8;
     ctx.stroke();
 
-    ctx.font = `500 12px ${fontStack}`;
-    ctx.fillStyle = palette.muted;
-    ctx.fillText('先记着 · KeepMemo', innerX, footerY);
+    if (showQr) {
+      ctx.font = `600 13px ${fontStack}`;
+      ctx.fillStyle = palette.ink;
+      ctx.fillText(`@${authorName}`, innerX, dividerY + 14);
+
+      ctx.font = `400 11.5px ${fontStack}`;
+      ctx.fillStyle = palette.muted;
+      ctx.fillText(`记录于 先记着 KeepMemo · ${charCount} 字`, innerX, dividerY + 34);
+
+      const qrCanvas = qrWrapRef.current?.querySelector('canvas');
+      if (qrCanvas) {
+        const qrSize = 44;
+        const qrX = cardX + cardW - cardPadX - qrSize;
+        const qrY = dividerY + 10;
+        drawRoundedRect(ctx, qrX - 3, qrY - 3, qrSize + 6, qrSize + 6, 6);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+      }
+    } else {
+      ctx.font = `500 12px ${fontStack}`;
+      ctx.fillStyle = palette.muted;
+      ctx.fillText(`@${authorName} · 先记着 KeepMemo`, innerX, dividerY + 12);
+    }
 
     setDataUrl(canvas.toDataURL('image/png'));
     canvas.toBlob(blob => setBlobData(blob), 'image/png');
-  }, [rawContent, createdLabel, themeKey, hideTags, t]);
+  }, [rawContent, createdLabel, themeKey, hideTags, showQr, authorName, qrUrl, t]);
 
   const handleCopyImage = async () => {
     const toast = RootStore.Get(ToastPlugin);
@@ -269,7 +334,7 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobData })]);
       toast.success(t('share-card-copied', '卡片图片已复制'));
     } catch {
-      toast.error(t('share-card-copy-fallback', '当前环境不支持直接复制图片，请点击下载保存'));
+      toast.error(t('share-card-copy-fallback', '当前环境不支持直接复制，请点击保存或系统分享'));
     }
   };
 
@@ -282,9 +347,28 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
     link.click();
   };
 
+  const handleNativeShare = async () => {
+    if (!blobData) return;
+    try {
+      const stamp = note?.createdAt ? dayjs(note.createdAt).format('YYYYMMDD-HHmm') : dayjs().format('YYYYMMDD-HHmm');
+      const file = new File([blobData], `keepmemo-${stamp}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: '先记着 · KeepMemo' });
+        return;
+      }
+      handleDownloadImage();
+    } catch {
+      // user cancelled share sheet
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3 mt-1">
-      <div className="rounded-xl overflow-hidden border border-border/80 bg-secondbackground flex items-center justify-center p-2 max-h-[52dvh] overflow-y-auto">
+      <div ref={qrWrapRef} className="hidden" aria-hidden="true">
+        <QRCodeCanvas value={qrUrl} size={160} marginSize={1} level="M" bgColor="#FFFFFF" fgColor="#222222" />
+      </div>
+
+      <div className="rounded-xl overflow-hidden border border-border/80 bg-secondbackground flex items-center justify-center p-2 max-h-[50dvh] overflow-y-auto">
         {dataUrl && (
           <img
             src={dataUrl}
@@ -294,7 +378,7 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3 px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1.5">
           {(Object.keys(THEMES) as CardThemeKey[]).map(key => {
             const item = THEMES[key];
@@ -305,25 +389,36 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
                 type="button"
                 onClick={() => setThemeKey(key)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  active ? 'border-primary text-primary bg-primary/10' : 'border-border text-desc hover:bg-hover'
+                  active ? 'border-primary text-[#189F59] dark:text-[#48DB8C] bg-primary/12' : 'border-border text-desc hover:bg-hover'
                 }`}
               >
-                {t(item.labelKey, item.fallbackLabel)}
+                {item.label}
               </button>
             );
           })}
         </div>
-        <label className="flex items-center gap-2 text-xs text-desc cursor-pointer select-none">
-          <span>{t('hide-tags', '隐藏标签')}</span>
-          <Switch size="sm" isSelected={hideTags} onValueChange={setHideTags} />
-        </label>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5 text-xs text-desc cursor-pointer select-none">
+            <span>二维码</span>
+            <Switch size="sm" isSelected={showQr} onValueChange={setShowQr} />
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-desc cursor-pointer select-none">
+            <span>{t('hide-tags', '隐藏标签')}</span>
+            <Switch size="sm" isSelected={hideTags} onValueChange={setHideTags} />
+          </label>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 mt-1">
         <Button variant="flat" className="flex-1" startContent={<Icon icon="tabler:download" width={18} height={18} />} onPress={handleDownloadImage}>
           {t('download-image', '保存图片')}
         </Button>
-        <Button color="primary" className="flex-1" startContent={<Icon icon="tabler:copy" width={18} height={18} />} onPress={handleCopyImage}>
+        {canNativeShare && (
+          <Button variant="flat" className="flex-1" startContent={<Icon icon="tabler:share-2" width={18} height={18} />} onPress={handleNativeShare}>
+            系统分享
+          </Button>
+        )}
+        <Button color="primary" className="flex-1 !text-white font-semibold" startContent={<Icon icon="tabler:copy" width={18} height={18} />} onPress={handleCopyImage}>
           {t('copy-image', '复制图片')}
         </Button>
       </div>

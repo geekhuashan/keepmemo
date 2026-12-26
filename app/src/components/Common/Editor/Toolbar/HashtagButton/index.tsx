@@ -56,7 +56,7 @@ export const HashtagButton = observer(({ store, content }: Props) => {
           }}>
           <IconButton
             tooltip={t('insert-hashtag')}
-            icon="mingcute:hashtag-line"
+            icon="tabler:hash"
           />
         </div>
       </PopoverTrigger>
@@ -77,13 +77,9 @@ export const HashtagButton = observer(({ store, content }: Props) => {
               data-index={index}
               className={`cursor-pointer hover:bg-hover !transition-all px-2 py-1 rounded-lg
             ${index === localStore.selectedIndex ? 'bg-hover' : ''}`}
-              onClick={e => {
+              onClick={() => {
                 localStore.setShow(false)
-                store.vditor?.insertValue(`#${i}&nbsp;`, true)
-                store.onChange?.(store.vditor?.getValue() ?? '')
-                setTimeout(() => {
-                  store.focus()
-                }, 300)
+                store.insertMarkdown(`#${i} `)
               }}
             >
               #{i}

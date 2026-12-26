@@ -303,10 +303,7 @@ export const formatTime = (
   const date = dayjs(time);
   if (config.timeFormat === 'relative') return date.fromNow();
   if (config.timeFormat) return date.format(config.timeFormat);
-  const now = dayjs();
-  if (date.isSame(now, 'day')) return i18n.t('today') + ' ' + date.format('HH:mm');
-  if (date.isSame(now.subtract(1, 'day'), 'day')) return i18n.t('yesterday') + ' ' + date.format('HH:mm');
-  return date.format(date.isSame(now, 'year') ? 'MM-DD HH:mm' : 'YYYY-MM-DD HH:mm');
+  return date.format('YYYY-MM-DD HH:mm:ss');
 };
 
 export const getDisplayTime = (

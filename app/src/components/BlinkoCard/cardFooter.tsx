@@ -16,174 +16,20 @@ interface CardFooterProps {
   isShareMode?: boolean;
 }
 
-export const CardFooter = ({ blinkoItem, blinko, isShareMode }: CardFooterProps) => {
+export const CardFooter = ({ blinkoItem }: CardFooterProps) => {
   const { t } = useTranslation();
+  const hasComments = Boolean(blinkoItem.comments && blinkoItem.comments.length > 0);
+  const isOffline = Boolean(blinkoItem.isOffline);
+  if (!hasComments && !isOffline) return null;
+
   return (
     <div className="flex items-center keepmemo-card-footer">
-      <ConvertTypeButton blinkoItem={blinkoItem} />
-      <RightContent blinkoItem={blinkoItem} t={t} />
+      {isOffline && <div className="text-desc text-xs select-none">{t('offline')}</div>}
+      <div className="ml-auto flex items-center gap-2">
+        <CommentCount blinkoItem={blinkoItem} />
+      </div>
     </div>
   );
 };
 
-export const ConvertTypeButton = ({
-  blinkoItem,
-  tooltip,
-  toolTipClassNames,
-  tooltipPlacement,
-}: {
-  blinkoItem: BlinkoItem & any;
-  tooltip?: React.ReactNode;
-  toolTipClassNames?: any;
-  tooltipPlacement?: 'top' | 'bottom' | 'left' | 'right';
-}) => {
-  const { t } = useTranslation();
-  const blinko = RootStore.Get(BlinkoStore);
-
-  const handleClick = (e) => {
-    e.stopPropagation();
-    blinko.curSelectedNote = _.cloneDeep(blinkoItem);
-    
-    if (blinkoItem.type === NoteType.TODO) {
-      ShowEditTimeModel(true);
-    } else {
-      ConvertItemFunction();
-    }
-  };
-
-  const getTodoStatus = () => {
-    if (!blinkoItem.metadata?.expireAt) {
-      return { color: 'text-green-500', status: 'no-deadline' };
-    }
-    
-    const expireDate = dayjs(blinkoItem.metadata.expireAt);
-    const now = dayjs();
-    
-    if (expireDate.isBefore(now)) {
-      return { color: 'text-red-500', status: 'expired' };
-    } else if (expireDate.diff(now, 'day') <= 3) {
-      return { color: 'text-yellow-500', status: 'warning' };
-    } else {
-      return { color: 'text-green-500', status: 'normal' };
-    }
-  };
-
-  if (blinkoItem.type === NoteType.BLINKO) {
-    const status = [
-      blinkoItem.isBlog ? t('article') : '',
-      blinkoItem.isArchived ? t('archived') : '',
-      blinkoItem.isOffline ? t('offline') : '',
-    ].filter(Boolean).join(' · ');
-
-    if (!status) return null;
-
-    return <div className="text-desc text-xs select-none">{status}</div>;
-  }
-
-  if (blinkoItem.type === NoteType.TODO) {
-    const hasDeadline = Boolean(blinkoItem.metadata?.expireAt);
-    const extraStatus = [
-      blinkoItem.isBlog ? t('article') : '',
-      blinkoItem.isArchived ? t('archived') : '',
-      blinkoItem.isOffline ? t('offline') : '',
-    ].filter(Boolean).join(' · ');
-
-    if (!hasDeadline && !extraStatus) return null;
-    if (!hasDeadline) {
-      return <div className="text-desc text-xs select-none">{extraStatus}</div>;
-    }
-
-    const todoStatus = getTodoStatus();
-    const getTooltipContent = () => {
-      if (!blinkoItem.metadata?.expireAt) {
-        return t('set-deadline');
-      }
-      const expireDate = dayjs(blinkoItem.metadata.expireAt);
-      if (todoStatus.status === 'expired') {
-        return `${t('expired')}: ${expireDate.format('YYYY-MM-DD HH:mm')}`;
-      }
-      return `${t('expiry-time')}: ${expireDate.format('YYYY-MM-DD HH:mm')}`;
-    };
-
-    const getTimeDisplay = () => {
-      if (!blinkoItem.metadata?.expireAt) {
-        return null;
-      }
-      
-      const expireDate = dayjs(blinkoItem.metadata.expireAt);
-      const now = dayjs();
-      
-      if (todoStatus.status === 'expired') {
-        const diffInMinutes = now.diff(expireDate, 'minute');
-        const diffInHours = now.diff(expireDate, 'hour');
-        const diffInDays = now.diff(expireDate, 'day');
-        
-        if (diffInDays > 0) {
-          return t('expired-days', { count: diffInDays });
-        } else if (diffInHours > 0) {
-          return t('expired-hours', { count: diffInHours });
-        } else if (diffInMinutes > 0) {
-          return t('expired-minutes', { count: diffInMinutes });
-        } else {
-          return t('just-expired');
-        }
-      } else {
-        const diffInMinutes = expireDate.diff(now, 'minute');
-        const diffInHours = expireDate.diff(now, 'hour');
-        const diffInDays = expireDate.diff(now, 'day');
-        
-        if (diffInDays > 0) {
-          return t('days-left', { count: diffInDays });
-        } else if (diffInHours > 0) {
-          return t('hours-left', { count: diffInHours });
-        } else if (diffInMinutes > 0) {
-          return t('minutes-left', { count: diffInMinutes });
-        } else {
-          return t('about-to-expire');
-        }
-      }
-    };
-
-    return (
-      <Tooltip placement={tooltipPlacement} classNames={toolTipClassNames} content={tooltip ?? getTooltipContent()} delay={1000}>
-        <div className="flex items-center justify-start cursor-pointer" onClick={handleClick}>
-          <Icon className={todoStatus.color} icon="solar:folder-check-bold" width="12" height="12" />
-          <div className="text-desc text-xs font-bold ml-1 select-none">
-            {t('todo')}
-            {blinkoItem.metadata?.expireAt && (
-              <span className={todoStatus.color}>
-                {' · '}{getTimeDisplay()}
-              </span>
-            )}
-            {blinkoItem.isBlog ? ` · ${t('article')}` : ''}
-            {blinkoItem.isArchived ? ` · ${t('archived')}` : ''}
-            {blinkoItem.isOffline ? ` · ${t('offline')}` : ''}
-          </div>
-        </div>
-      </Tooltip>
-    );
-  }
-
-  const status = [
-    blinkoItem.isBlog ? t('article') : '',
-    blinkoItem.isArchived ? t('archived') : '',
-    blinkoItem.isOffline ? t('offline') : '',
-  ].filter(Boolean).join(' · ');
-
-  if (!status) return null;
-
-  return <div className="text-desc text-xs select-none">{status}</div>;
-};
-
-const RightContent = ({ blinkoItem, t }: { blinkoItem: Note; t: any }) => {
-  return (
-    <div className="ml-auto flex items-center gap-2">
-      {<CommentCount blinkoItem={blinkoItem} />}
-      {blinkoItem?.metadata?.isIndexed && (
-        <Tooltip content={'Indexed'} delay={1500}>
-          <Icon className="!text-ignore opacity-50" icon="hugeicons:ai-beautify" width="16" height="16" />
-        </Tooltip>
-      )}
-    </div>
-  );
-};
+export const ConvertTypeButton = () => null;

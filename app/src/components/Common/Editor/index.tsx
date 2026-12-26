@@ -103,15 +103,26 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
             open={open}
             onFileUpload={store.uploadFiles}
           />
-          <ReferenceButton store={store} />
-          {compact && <IconButton icon={moreTools ? 'tabler:x' : 'ri:more-fill'}
-            tooltip={moreTools ? t('close') : t('more')} onClick={() => setMoreTools(value => !value)} />}
-          {(!compact || moreTools) && (
-            <div className={compact ? 'keepmemo-extra-tools' : 'flex gap-1 items-center'}>
-              <ResourceReferenceButton store={store} />
+          <IconButton
+            icon="tabler:list"
+            tooltip="列表"
+            onClick={() => store.insertMarkdown('\n- ')}
+          />
+          <IconButton
+            icon="tabler:checkbox"
+            tooltip={t('todo')}
+            onClick={() => store.insertMarkdown('\n- [ ] ')}
+          />
+          <IconButton
+            icon="tabler:bold"
+            tooltip="加粗"
+            onClick={() => store.insertMarkdown('**重点**')}
+          />
+          {mode !== 'create' && (
+            <>
+              <ReferenceButton store={store} />
               {blinko.config.value?.mainModelId && <AIWriteButton />}
-              {compact && <ViewModeButton viewMode={store.viewMode} />}
-            </div>
+            </>
           )}
           {pluginApi.customToolbarIcons
             .map((item) => (
@@ -153,8 +164,7 @@ const Editor = observer(({ content, onChange, onSend, isSendLoading, originFiles
           {t('cancel')}
         </button>
       )}
-      {isPc && !showTopToolbar && !onCancel && <FullScreenButton isFullscreen={store.isFullscreen} onClick={handleFullScreenToggle} />}
-      {!compact && !onCancel && <ViewModeButton viewMode={store.viewMode} />}
+      {!compact && !onCancel && mode !== 'create' && <ViewModeButton viewMode={store.viewMode} />}
       <SendButton store={store} isSendLoading={isSendLoading} />
     </div>
   );

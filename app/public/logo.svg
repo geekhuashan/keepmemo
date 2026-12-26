@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
   <title id="title">KeepMemo logo</title>
-  <desc id="desc">A rounded K mark with a calm forest base and sage handwritten stroke.</desc>
+  <desc id="desc">A clean rounded emerald square with minimalist white memo strokes.</desc>
 
-  <rect x="32" y="32" width="448" height="448" rx="132" fill="#173529"/>
-  <path d="M162 132V380" fill="none" stroke="#F6F8F6" stroke-width="50" stroke-linecap="round"/>
-  <path d="M190 260L350 136" fill="none" stroke="#57CB9B" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M190 260L350 376" fill="none" stroke="#F6F8F6" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M350 136C377 136 396 155 396 181" fill="none" stroke="#57CB9B" stroke-width="18" stroke-linecap="round"/>
-  <circle cx="374" cy="362" r="10" fill="#57CB9B"/>
+  <rect x="32" y="32" width="448" height="448" rx="124" fill="#30CF79"/>
+  <path d="M166 138V374" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round"/>
+  <path d="M194 258L344 142" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M194 258L344 370" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="372" cy="256" r="18" fill="#FFFFFF" fill-opacity="0.88"/>
 </svg>

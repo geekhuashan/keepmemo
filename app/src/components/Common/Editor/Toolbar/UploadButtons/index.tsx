@@ -41,23 +41,16 @@ export const UploadButtons = ({ getInputProps, open, onFileUpload }: Props) => {
   const uploadActions: UploadAction[] = [
     {
       key: 'file',
-      icon: 'mage:file-upload',
+      icon: 'tabler:photo',
       title: t('upload-file'),
       onClick: open,
     },
     {
       key: 'audio',
-      icon: "hugeicons:voice-id",
+      icon: 'tabler:microphone',
       title: t('recording'),
       onClick: () => ShowAudioDialog((file) => onFileUpload([file])),
-      showCondition: blinko.showAi,
     },
-    // {
-    //   key: 'camera',
-    //   icon: 'hugeicons:camera-lens',
-    //   title: t('camera'),
-    //   onClick: () => ShowCamera((file) => onFileUpload([file])),
-    // },
   ];
 
   return (

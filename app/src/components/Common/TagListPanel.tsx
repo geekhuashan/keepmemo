@@ -116,7 +116,7 @@ export const TagListPanel = observer(() => {
   });
   return (
     <>
-      <div className="keepmemo-tags-heading">{t('tags', 'Tags')}</div>
+      <div className="keepmemo-tags-heading">全部标签</div>
       <TreeView
         className="mb-4"
         data={flattenTree({
@@ -126,8 +126,7 @@ export const TagListPanel = observer(() => {
         aria-label="directory tree"
         togglableSelect
         clickAction="EXCLUSIVE_SELECT"
-        onNodeSelect={(e) => {
-        }}
+        onNodeSelect={() => {}}
         multiSelect={false}
         nodeRenderer={({
           element,
@@ -135,39 +134,46 @@ export const TagListPanel = observer(() => {
           isExpanded,
           getNodeProps,
           level,
-          handleSelect,
+          handleExpand,
         }) => (
-          <div {...getNodeProps()} style={{ paddingLeft: 20 * (level - 1) + 6 }} >
-            <div aria-current={isSelected(element.id) ? 'page' : undefined}
+          <div {...getNodeProps({ onClick: () => {} })} style={{ paddingLeft: 18 * (level - 1) + 4 }}>
+            <div
+              aria-current={isSelected(element.id) ? 'page' : undefined}
               className={`${SideBarItem} relative group keepmemo-tag-row`}
               onClick={e => {
-                if ((e.target as HTMLElement).closest('[data-tag-menu]')) return;
+                if ((e.target as HTMLElement).closest('[data-tag-menu],[data-tag-expand]')) return;
                 //@ts-ignore
-                base.currentRouter = blinko.allTagRouter
-                if (!isPc) eventBus.emit('close-sidebar')
-                navigate('/?path=all&tagId=' + element.id)
+                base.currentRouter = blinko.allTagRouter;
+                if (!isPc) eventBus.emit('close-sidebar');
+                navigate('/?path=all&tagId=' + element.id);
               }}
             >
               {isBranch ? (
-                <div className="flex items-center justify-center w-[20px] h-[20px] shrink-0 tag-branch">
-                  <div className="flex items-center justify-center group-hover:opacity-100 opacity-0 w-0 h-0 group-hover:w-[20px] group-hover:h-[20px] !transition-all" >
-                    {isExpanded ?
-                      <Icon icon="gravity-ui:caret-down" className="!transition-all" width="16" height="16" />
-                      : <Icon icon="gravity-ui:caret-right" className="!transition-all" width="16" height="16" />
-                    }
-                  </div>
-                  <div className="group-hover:opacity-0 opacity-100 w-[20px] flex items-center justify-center group-hover:w-0 !transition-all">
-                    <Emoji icon={element.metadata?.icon as string} />
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  data-tag-expand
+                  aria-label={isExpanded ? '收起子标签' : '展开子标签'}
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleExpand(e);
+                  }}
+                  className="flex items-center justify-center w-[22px] h-[22px] -ml-1 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                >
+                  <Icon
+                    icon={isExpanded ? 'tabler:caret-down-filled' : 'tabler:caret-right-filled'}
+                    width="13"
+                    height="13"
+                  />
+                </button>
               ) : (
                 <Emoji icon={element.metadata?.icon as string} />
               )}
 
               <div className="truncate overflow-hidden whitespace-nowrap flex items-center gap-1.5" title={element.name}>
+                {isBranch && <span className="opacity-60 font-normal">#</span>}
                 <span>{element.name}</span>
                 {pinnedIds.includes(Number(element.id)) && (
-                  <Icon icon="tabler:pin-filled" width="12" height="12" className="text-primary/70 shrink-0" />
+                  <Icon icon="tabler:pin-filled" width="12" height="12" className="opacity-75 shrink-0" />
                 )}
               </div>
               <Dropdown>

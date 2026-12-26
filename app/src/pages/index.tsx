@@ -129,11 +129,11 @@ const Home = observer(() => {
           {t('recover-legacy')}
         </button>
       )}
-      {showEditor && (isPc && !blinko.config.value?.hidePcEditor ? (
+      {showEditor && isPc && !blinko.config.value?.hidePcEditor && (
         <div className="keepmemo-composer-shell">
           <BlinkoEditor mode="create" />
         </div>
-      ) : (isPc || blinko.config.value?.isHiddenMobileBar) && <BlinkoAddButton />)}
+      )}
 
       <LoadingAndEmpty
         isLoading={currentListState.isLoading && !currentListState.value?.length}
@@ -186,7 +186,7 @@ const Home = observer(() => {
                   breakpointCols={{
                     default: 1,
                     1280: 1,
-                    768: blinko.config?.value?.smallDeviceCardColumns ? Number(blinko.config?.value?.smallDeviceCardColumns) : 1
+                    768: 1
                   }}
                   className="card-masonry-grid keepmemo-note-list"
                   columnClassName="card-masonry-grid_column">

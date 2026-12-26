@@ -22,7 +22,7 @@ import { showTipsDialog } from '@/components/Common/TipsDialog';
 import { FilesAttachmentRender } from '@/components/Common/AttachmentRender';
 import { DialogStandaloneStore } from '@/store/module/DialogStandalone';
 import { ReferencesContent } from '@/components/BlinkoCard/referencesContent';
-import { QuoteMemoAction, ShowEditBlinkoModel } from '@/components/BlinkoRightClickMenu';
+import { QuoteMemoAction, ShowEditBlinkoModel, ShowShareCardModal } from '@/components/BlinkoRightClickMenu';
 import { ScrollArea } from '@/components/Common/ScrollArea';
 import { _ } from '@/lib/lodash';
 
@@ -47,8 +47,14 @@ const App = observer(() => {
         ? blinko.randomReviewNoteList.value?.[store.currentIndex] ?? null
         : blinko.dailyReviewNoteList.value?.[store.currentIndex] ?? null
     },
-    isRandomReviewMode: false,
+    isRandomReviewMode: true,
   }))
+
+  useEffect(() => {
+    if (store.isRandomReviewMode && !blinko.randomReviewNoteList.value?.length) {
+      blinko.randomReviewNoteList.call({ limit: 30 });
+    }
+  }, []);
 
   const deck = store.isRandomReviewMode ? blinko.randomReviewNoteList : blinko.dailyReviewNoteList;
   const reviewNotes = deck.value ?? [];
@@ -82,8 +88,8 @@ const App = observer(() => {
         <Button
           color={store.isRandomReviewMode ? "primary" : "default"}
           variant={store.isRandomReviewMode ? "solid" : "flat"}
-          className="text-sm ml-auto"
-          startContent={<Icon icon="tabler:cards" width="16" height="16" />}
+          className={`text-sm ml-auto ${store.isRandomReviewMode ? '!text-white font-semibold' : ''}`}
+          startContent={<Icon icon="tabler:arrows-shuffle" width="16" height="16" />}
           onPress={() => {
             resetDeck();
             store.isRandomReviewMode = !store.isRandomReviewMode
@@ -94,12 +100,13 @@ const App = observer(() => {
             }
           }}
         >
-          {t('random-mode')}
+          {store.isRandomReviewMode ? '随机漫步' : '今日待回顾'}
         </Button>
         
         {store.isRandomReviewMode && (
           <Button
             className="ml-2 text-sm"
+            variant="flat"
             isIconOnly aria-label={t('refresh')}
             onPress={() => {
               resetDeck();
@@ -164,7 +171,7 @@ const App = observer(() => {
             {!store.isRandomReviewMode ? (
               <Button
                 color="primary"
-                className="font-medium px-4"
+                className="font-semibold px-4 !text-white"
                 startContent={<Icon icon="tabler:check" width="18" height="18" />}
                 onPress={async () => {
                   if (!store.currentNote) return;
@@ -176,8 +183,7 @@ const App = observer(() => {
             ) : (
               <Button
                 color="primary"
-                variant="flat"
-                className="font-medium px-4"
+                className="font-semibold px-4 !text-white"
                 endContent={<Icon icon="tabler:arrow-right" width="17" height="17" />}
                 onPress={() => {
                   if (store.currentIndex < reviewNotes.length - 1) {
@@ -188,19 +194,19 @@ const App = observer(() => {
                   }
                 }}
               >
-                {t('next-memo')}
+                换一张
               </Button>
             )}
 
             <Button
               variant="flat"
-              startContent={<Icon icon="tabler:message-plus" width="18" height="18" />}
+              startContent={<Icon icon="tabler:photo-share" width="18" height="18" />}
               onPress={() => {
-                if (!store.currentNote?.id) return;
-                QuoteMemoAction(store.currentNote.id, false);
+                if (!store.currentNote) return;
+                ShowShareCardModal(store.currentNote);
               }}
             >
-              {t('annotate-memo', '批注')}
+              {t('share-card', '分享卡片')}
             </Button>
 
             <Button

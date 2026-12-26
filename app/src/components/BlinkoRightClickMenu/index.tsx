@@ -266,26 +266,29 @@ const handleTop = () => {
   })
 }
 
-const handlePublic = () => {
-  const blinko = RootStore.Get(BlinkoStore)
+export const ShowShareCardModal = (targetNote?: Note | null) => {
+  const blinko = RootStore.Get(BlinkoStore);
+  if (targetNote) {
+    blinko.curSelectedNote = _.cloneDeep(targetNote) as any;
+  }
+  const note = targetNote || blinko.curSelectedNote;
   RootStore.Get(DialogStore).setData({
     size: 'md' as any,
     isOpen: true,
-    title: i18n.t('share'),
-    isDismissable: false,
+    title: i18n.t('share-card', '分享卡片'),
+    isDismissable: true,
     content: <BlinkoShareDialog defaultSettings={{
-      shareUrl: blinko.curSelectedNote?.shareEncryptedUrl ? window.location.origin + '/share/' + blinko.curSelectedNote?.shareEncryptedUrl : undefined,
-      expiryDate: blinko.curSelectedNote?.shareExpiryDate ?? undefined,
-      password: blinko.curSelectedNote?.sharePassword ?? '',
-      isShare: blinko.curSelectedNote?.isShare
+      shareUrl: note?.shareEncryptedUrl ? window.location.origin + '/share/' + note?.shareEncryptedUrl : undefined,
+      expiryDate: note?.shareExpiryDate ?? undefined,
+      password: note?.sharePassword ?? '',
+      isShare: note?.isShare
     }} />
-  })
+  });
+};
 
-  // blinko.upsertNote.call({
-  //   id: blinko.curSelectedNote?.id,
-  //   isShare: !blinko.curSelectedNote?.isShare
-  // })
-}
+const handlePublic = () => {
+  ShowShareCardModal();
+};
 
 const handleArchived = () => {
   const blinko = RootStore.Get(BlinkoStore)
@@ -435,10 +438,9 @@ export const TopItem = observer(() => {
 
 export const PublicItem = observer(() => {
   const { t } = useTranslation();
-  const blinko = RootStore.Get(BlinkoStore)
   return <div className="flex items-start gap-2">
-    <Icon icon="ic:outline-share" width="20" height="20" />
-    <div>{t('share')}</div>
+    <Icon icon="tabler:photo-share" width="20" height="20" />
+    <div>{t('share-card', '分享卡片')}</div>
   </div>
 })
 

@@ -55,11 +55,7 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   // Set isExpand flag to prevent drag when fullscreen or inline editor is open for this note
   blinkoItem.isExpand = blinko.fullscreenEditorNoteId === blinkoItem.id || isInlineEditing;
 
-  if (forceBlog) {
-    blinkoItem.isBlog = true
-  } else {
-    blinkoItem.isBlog = ((blinkoItem.content?.length ?? 0) > (blinko.config.value?.textFoldLength ?? 1000)) && !pathname.includes('/share/')
-  }
+  blinkoItem.isBlog = Boolean(forceBlog);
   blinkoItem.title = blinkoItem.content?.split('\n').find(line => {
     if (!line.trim()) return false;
     if (helper.regex.isContainHashTag.test(line)) return false;

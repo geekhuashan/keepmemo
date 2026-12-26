@@ -1,6 +1,6 @@
 import { Icon } from '@/components/Common/Iconify/icons';
 import { Copy } from '../Common/Copy';
-import { LeftCickMenu, QuoteMemoAction, ShowEditTimeModel } from '../BlinkoRightClickMenu';
+import { LeftCickMenu, QuoteMemoAction, ShowEditTimeModel, ShowShareCardModal } from '../BlinkoRightClickMenu';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { UserStore } from '@/store/user';
 import { NoteType } from '@shared/lib/types';
@@ -68,6 +68,15 @@ export const CardHeader = observer(({ blinkoItem: note, blinko, isShareMode, isE
         {note.isTop && <Icon className="ml-1 text-primary" icon="solar:bookmark-bold" width={14} height={14} />}
         {!blinko.isMultiSelectMode && (
           <div className="keepmemo-card-quick">
+            {isPc && editable && !!note.id && !note.isRecycle && (
+              <button type="button" className="keepmemo-icon keepmemo-hover-action" title={t('share-card', '分享卡片')}
+                aria-label={t('share-card', '分享卡片')} onClick={event => {
+                  event.stopPropagation();
+                  ShowShareCardModal(note);
+                }}>
+                <Icon icon="tabler:photo-share" width={16} height={16} />
+              </button>
+            )}
             {isPc && editable && !!note.id && !note.isRecycle && !note.isOffline && (
               <button type="button" className="keepmemo-icon keepmemo-hover-action" title={t('annotate-memo', '批注')}
                 aria-label={t('annotate-memo', '批注')} onClick={event => {

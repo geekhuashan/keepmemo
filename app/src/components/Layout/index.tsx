@@ -13,7 +13,7 @@ import { slide as Menu } from 'react-burger-menu';
 import { eventBus } from '@/lib/event';
 import AiWritePop from '../Common/PopoverFloat/aiWritePop';
 import { Sidebar } from './Sidebar';
-import { MobileNavBar } from './MobileNavBar';
+import { MobileFlomoComposer } from './MobileFlomoComposer';
 import FilterPop from '../Common/PopoverFloat/filterPop';
 import { api } from '@/lib/trpc';
 import { showTipsDialog } from '../Common/TipsDialog';
@@ -29,7 +29,7 @@ import { AgentHost } from '@/components/Agent';
 
 export const SideBarItem = 'p-2 flex flex-row items-center cursor-pointer gap-2 hover:bg-hover rounded-xl !transition-all';
 
-export const getFixedHeaderBackground = () => document.documentElement.classList.contains('dark') ? '#161819ed' : '#ffffffed';
+export const getFixedHeaderBackground = () => document.documentElement.classList.contains('dark') ? '#131514ed' : '#fafafaed';
 
 const PageTitle = observer(() => {
   const { t } = useTranslation();
@@ -39,11 +39,12 @@ const PageTitle = observer(() => {
   const [params, setParams] = useSearchParams();
   const feed = pathname === '/';
   const trash = feed && params.get('path') === 'trash';
+  const archived = feed && params.get('path') === 'archived';
   const from = params.get('from');
   const to = params.get('to');
   const tag = blinko.tagList.value?.falttenTags.find(item => item.id === Number(params.get('tagId')));
   const filtered = feed && getSearchWithClearedFilters(params) !== (params.size ? '?' + params.toString() : '');
-  let title = t(base.currentTitle || 'all-notes');
+  let title = feed ? (trash ? t('trash') : archived ? t('archived') : 'MEMO') : t(base.currentTitle || 'all-notes');
 
   if (pathname === '/ai') title = RootStore.Get(AiStore).currentConversation.value?.title || title;
   if (filtered) {
@@ -132,7 +133,7 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
         style={{ '--memo-width': width ? width + 'px' : undefined, '--sidebar-width': base.sideBarWidth + 'px' } as React.CSSProperties}>
         <AiWritePop />
         {isPc ? <Sidebar /> : (
-          <Menu disableAutoFocus isOpen={isOpen} onClose={() => setOpen(false)} width="min(320px, 88vw)"
+          <Menu disableAutoFocus isOpen={isOpen} onClose={() => setOpen(false)} width="min(308px, 86vw)"
             customBurgerIcon={false} customCrossIcon={false}>
             <Sidebar onItemClick={() => setOpen(false)} />
           </Menu>
@@ -146,21 +147,20 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
               </button>
             ) : !isPc && (
               <button type="button" className="keepmemo-icon" onClick={() => setOpen(true)} aria-label={t('open-sidebar')}>
-                <Icon height={23} icon="solar:hamburger-menu-outline" width={23} />
+                <Icon height={22} icon="tabler:menu-2" width={22} />
               </button>
             )}
             <PageTitle />
             <div className="keepmemo-header-actions">
               <BarSearchInput isPc={isPc} />
               {feed && <FilterPop />}
-              <BlinkoNotification />
             </div>
             {header}
           </header>
           <ScrollArea className="keepmemo-flomo-scroll">
             <div className="relative flex h-full w-full flex-col layout-container">{children}</div>
           </ScrollArea>
-          {!isPc && <MobileNavBar />}
+          {!isPc && <MobileFlomoComposer />}
           <BlinkoRightClickMenu />
         </main>
       </div>
