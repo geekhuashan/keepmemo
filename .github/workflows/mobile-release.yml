@@ -1,6 +1,16 @@
 name: KeepMemo Mobile Release (Android & iOS)
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'shared/**'
+      - 'blinko-types/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/mobile-release.yml'
   workflow_dispatch:
     inputs:
       platform:
@@ -13,7 +23,7 @@ on:
           - ios
         default: both
       release_tag:
-        description: 'Optional GitHub Release tag for Android assets (e.g. v0.1.2). Leave empty to only upload workflow artifacts.'
+        description: 'Optional GitHub Release tag for Android assets (e.g. v0.1.3). Leave empty to auto-increment on push or upload artifacts only on manual run.'
         required: false
         type: string
         default: ''
@@ -28,16 +38,22 @@ on:
         type: string
         default: 'app.huashan.keepmemo'
 
+concurrency:
+  group: keepmemo-mobile-release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   build-android:
-    if: inputs.platform == 'both' || inputs.platform == 'android'
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -110,25 +126,46 @@ jobs:
             echo "ANDROID_KEYSTORE_BASE64 not set; falling back to debug keystore."
           fi
 
-      - name: Set Android versionCode and versionName
+      - name: Set Android versionCode, versionName, and Release Tag
         id: version
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, subprocess
           from pathlib import Path
+
           version = json.loads(Path('app/src-tauri/tauri.conf.json').read_text())['version']
           match = re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?', version)
           if not match:
               raise SystemExit(f'Invalid version: {version}')
           major, minor, patch = map(int, match.groups())
-          code = major * 1_000_000 + minor * 1_000 + patch
+          run_num = int(os.environ.get('RUN_NUMBER', '1'))
+          code = major * 1_000_000 + minor * 10_000 + patch * 100 + run_num
+
           Path('app/src-tauri/gen/android/app/tauri.properties').write_text(
               f'tauri.android.versionCode={code}\ntauri.android.versionName={version}\n'
           )
+
+          release_tag = (os.environ.get('INPUT_RELEASE_TAG') or '').strip()
+          if not release_tag and os.environ.get('EVENT_NAME') == 'push':
+              tags_out = subprocess.check_output(['git', 'tag', '-l', 'v0.1.*'], text=True)
+              patches = []
+              for line in tags_out.splitlines():
+                  m = re.fullmatch(r'v0\.1\.(\d+)', line.strip())
+                  if m:
+                      patches.append(int(m.group(1)))
+              next_patch = (max(patches) + 1) if patches else 3
+              release_tag = f'v0.1.{next_patch}'
+
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f'version={version}\n')
               out.write(f'version_code={code}\n')
-          print(f'Android version={version} versionCode={code}')
+              out.write(f'release_tag={release_tag}\n')
+          print(f'Android version={version} versionCode={code} release_tag={release_tag or "(none)"}')
           PY
 
       - name: Build Android APK and AAB
@@ -140,7 +177,7 @@ jobs:
 
       - name: Package Android release files
         env:
-          RELEASE_LABEL: ${{ inputs.release_tag || steps.version.outputs.version }}
+          RELEASE_LABEL: ${{ steps.version.outputs.release_tag || steps.version.outputs.version }}
         run: |
           mkdir -p release-android
           APK_SRC="app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
@@ -155,23 +192,25 @@ jobs:
       - name: Upload Android build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: keepmemo-android-${{ inputs.release_tag || steps.version.outputs.version }}
+          name: keepmemo-android-${{ steps.version.outputs.release_tag || steps.version.outputs.version }}
           path: release-android/*
           retention-days: 14
 
-      - name: Publish Android prerelease
-        if: inputs.release_tag != ''
+      - name: Publish Android Release (Latest)
+        if: steps.version.outputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
-          name: KeepMemo ${{ inputs.release_tag }} Android Preview
-          prerelease: true
+          tag_name: ${{ steps.version.outputs.release_tag }}
+          name: KeepMemo ${{ steps.version.outputs.release_tag }} (Android APK)
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
           files: release-android/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-ios:
-    if: inputs.platform == 'both' || inputs.platform == 'ios'
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'ios'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -186,7 +225,7 @@ jobs:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-          UPLOAD_TESTFLIGHT: ${{ inputs.ios_upload_testflight }}
+          UPLOAD_TESTFLIGHT: ${{ github.event_name == 'push' && 'true' || inputs.ios_upload_testflight }}
         run: |
           missing=""
           for var in APPLE_TEAM_ID APPLE_CERTIFICATE_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_PROVISIONING_PROFILE_BASE64; do
@@ -263,7 +302,7 @@ jobs:
       - name: Configure iOS signing and build number
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE_ID_OVERRIDE: ${{ inputs.ios_bundle_id }}
+          BUNDLE_ID_OVERRIDE: ${{ inputs.ios_bundle_id || 'app.huashan.keepmemo' }}
           PROFILE_NAME: ${{ steps.apple_signing.outputs.profile_name }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
@@ -273,7 +312,7 @@ jobs:
 
           conf_path = Path('app/src-tauri/tauri.conf.json')
           conf = json.loads(conf_path.read_text())
-          bundle_id = os.environ.get('BUNDLE_ID_OVERRIDE') or conf['identifier']
+          bundle_id = os.environ.get('BUNDLE_ID_OVERRIDE') or 'app.huashan.keepmemo'
           conf['identifier'] = bundle_id
           conf.setdefault('bundle', {}).setdefault('iOS', {})['developmentTeam'] = os.environ['APPLE_TEAM_ID']
           conf_path.write_text(json.dumps(conf, indent=2) + '\n')
@@ -361,7 +400,7 @@ jobs:
           retention-days: 14
 
       - name: Upload to TestFlight
-        if: inputs.ios_upload_testflight == true
+        if: github.event_name == 'push' || inputs.ios_upload_testflight == true
         env:
           API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
