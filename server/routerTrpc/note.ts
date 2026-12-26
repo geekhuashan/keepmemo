@@ -71,7 +71,7 @@ export const noteRouter = router({
         throw new Error('Configure a voice model before retrying transcription');
       }
 
-      return AiService.processNoteAudioAttachments({
+      const result = await AiService.processNoteAudioAttachments({
         noteId: transcription.noteId,
         attachments: [{
           name: transcription.attachment.name,
@@ -81,6 +81,32 @@ export const noteRouter = router({
         voiceModelId: config.voiceModelId,
         accountId: transcription.accountId ?? transcription.note.accountId ?? Number(ctx.id),
       });
+
+      if (result.success && result.transcriptions.length > 0) {
+        const transcriptionText = result.transcriptions
+          .map(t => (t.noteMarkdown || t.transcription).trim())
+          .filter(Boolean)
+          .join('\n\n');
+
+        if (transcriptionText) {
+          const targetAccountId = transcription.note.accountId ?? Number(ctx.id);
+          await prisma.$transaction(async (tx) => {
+            const latestNote = await tx.notes.findFirst({
+              where: { id: transcription.noteId },
+              select: { content: true },
+            });
+            if (latestNote && latestNote.content.trim() === '') {
+              await tx.notes.update({
+                where: { id: transcription.noteId },
+                data: { content: transcriptionText },
+              });
+              await linkNoteTags(tx, getNoteTagTree(transcriptionText), targetAccountId, transcription.noteId);
+            }
+          });
+        }
+      }
+
+      return result;
     }),
 
   updateTranscription: authProcedure
@@ -1169,7 +1195,7 @@ export const noteRouter = router({
                 }).then(({ success, transcriptions }) => {
                   if (success && transcriptions.length > 0) {
                     const transcriptionText = transcriptions
-                      .map(t => t.transcription.trim())
+                      .map(t => (t.noteMarkdown || t.transcription).trim())
                       .filter(Boolean)
                       .join('\n\n');
 
@@ -1181,7 +1207,7 @@ export const noteRouter = router({
                         select: { content: true, createdAt: true },
                       });
 
-                      if (!latestNote || latestNote.content !== note.content || note.content.trim() !== '') {
+                      if (!latestNote || latestNote.content !== note.content || latestNote.content.trim() !== '') {
                         return { appended: false, content: latestNote?.content || '' };
                       }
 
@@ -1190,6 +1216,7 @@ export const noteRouter = router({
                         where: { id: note.id },
                         data: { content },
                       });
+                      await linkNoteTags(tx, getNoteTagTree(content), Number(ctx.id), note.id);
                       return { appended: true, content };
                     }).then(({ appended, content }) => {
                       if (!appended) {

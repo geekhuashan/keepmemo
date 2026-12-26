@@ -48,12 +48,12 @@ export const DEFAULT_MODEL_TEMPLATES: ModelTemplate[] = [
   { modelKey: 'claude-instant-1.2', title: 'Claude Instant 1.2', capabilities: { inference: true } },
 
   // Google Models
-  { modelKey: 'gemini-1.5-pro', title: 'Gemini 1.5 Pro', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
-  { modelKey: 'gemini-1.5-flash', title: 'Gemini 1.5 Flash', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
-  { modelKey: 'gemini-pro', title: 'Gemini Pro', capabilities: { inference: true, tools: true } },
-  { modelKey: 'gemini-pro-vision', title: 'Gemini Pro Vision', capabilities: { inference: true, image: true } },
-  { modelKey: 'text-embedding-004', title: 'Text Embedding 004', capabilities: { embedding: true }, config: { embeddingDimensions: 768 } },
-  { modelKey: 'text-embedding-gecko', title: 'Text Embedding Gecko', capabilities: { embedding: true }, config: { embeddingDimensions: 768 } },
+  { modelKey: 'gemini-helium', title: 'Gemini Helium (Recommended)', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
+  { modelKey: 'gemini-4-neon', title: 'Gemini 4 Neon', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
+  { modelKey: 'gemini-4-carbon', title: 'Gemini 4 Carbon', capabilities: { inference: true, tools: true, image: true, video: true, audio: true } },
+  { modelKey: 'gemini-transcribe-1', title: 'Gemini Transcribe 1 (Speech-to-Text)', capabilities: { audio: true } },
+  { modelKey: 'gemini-embedding-2', title: 'Gemini Embedding 2', capabilities: { embedding: true }, config: { embeddingDimensions: 768 } },
+  { modelKey: 'gemini-embedding-001', title: 'Gemini Embedding 001', capabilities: { embedding: true }, config: { embeddingDimensions: 768 } },
 
   // Meta Llama Models
   { modelKey: 'llama-3.1-405b-instruct', title: 'Llama 3.1 405B Instruct', capabilities: { inference: true, tools: true } },

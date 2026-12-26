@@ -24,6 +24,7 @@ import { publicUnprotectedNote, readableReferenceNote } from '../lib/noteReferen
 import { TRPCError } from '@trpc/server';
 import { LibSQLVector } from '@mastra/libsql';
 import { RuntimeContext } from "@mastra/core/di";
+import { transcribeAudioWithGemini, type GeminiDiarizedSegment } from './providers/geminiAudio';
 
 export function isImage(filePath: string): boolean {
   if (!filePath) return false;
@@ -549,7 +550,7 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
    * @param accountId User account ID
    * @returns Transcribed text content
    */
-  static async transcribeAudio({
+  static async transcribeAudioDetailed({
     filePath,
     voiceModelId,
     accountId
@@ -557,9 +558,13 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
     filePath: string;
     voiceModelId: number;
     accountId: number;
-  }): Promise<string> {
+  }): Promise<{
+    transcript: string;
+    noteMarkdown?: string;
+    segments?: GeminiDiarizedSegment[];
+    resolvedModel?: string;
+  }> {
     try {
-      // Get voice model configuration
       const voiceModel = await prisma.aiModels.findUnique({
         where: { id: voiceModelId },
         include: { provider: true },
@@ -569,35 +574,59 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
         throw new Error('Voice model not found or does not support audio');
       }
 
-      // Initialize the voice provider independently from the main chat model.
-      // Voice-only deployments should not need a separate text model just to transcribe audio.
-      const { audioModel } = await AiModelFactory.GetAudioProvider(voiceModelId);
-      // Read audio file
       const fs = await import('fs');
       if (!fs.existsSync(filePath)) {
         throw new Error(`Audio file not found: ${filePath}`);
       }
 
-      // Get file extension to determine audio format
+      const providerType = (voiceModel.provider?.provider || '').toLowerCase();
+      const modelKeyLower = (voiceModel.modelKey || '').toLowerCase();
+      const isGemini =
+        providerType === 'google' ||
+        providerType === 'gemini' ||
+        (providerType !== 'openai' && modelKeyLower.startsWith('gemini-'));
+
+      if (isGemini) {
+        const apiKey =
+          voiceModel.provider?.apiKey ||
+          process.env.GEMINI_API_KEY ||
+          process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+          '';
+        return await transcribeAudioWithGemini({
+          filePath,
+          apiKey,
+          baseURL: voiceModel.provider?.baseURL,
+          modelKey: voiceModel.modelKey,
+        });
+      }
+
+      // Initialize the voice provider independently from the main chat model.
+      // Voice-only deployments should not need a separate text model just to transcribe audio.
+      const { audioModel } = await AiModelFactory.GetAudioProvider(voiceModelId);
       const path = await import('path');
       const fileExtension = path.extname(filePath).toLowerCase().substring(1);
-      // Create audio stream
       const audioStream = fs.createReadStream(filePath);
-      // Execute speech to text, 
-      // {
-      //   filetype: fileExtension || 'mp3',
-      // }
-      const transcription = await audioModel?.listen(audioStream,
-        {
-          filetype: fileExtension || 'mp3',
-        }
-      );
-
-      return transcription?.toString() || '';
-    } catch (error) {
+      const transcription = await audioModel?.listen(audioStream, {
+        filetype: fileExtension || 'mp3',
+      });
+      const text = transcription?.toString() || '';
+      return {
+        transcript: text,
+        resolvedModel: voiceModel.modelKey,
+      };
+    } catch (error: any) {
       console.error('Error transcribing audio:', error);
       throw new Error(`Audio transcription failed: ${error.message}`);
     }
+  }
+
+  static async transcribeAudio(params: {
+    filePath: string;
+    voiceModelId: number;
+    accountId: number;
+  }): Promise<string> {
+    const res = await this.transcribeAudioDetailed(params);
+    return res.transcript;
   }
 
   /**
@@ -617,7 +646,15 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
     attachments: Array<{ name: string; path: string; type?: string }>;
     voiceModelId: number;
     accountId: number;
-  }): Promise<{ success: boolean; transcriptions: Array<{ fileName: string; transcription: string; attachmentId?: number }> }> {
+  }): Promise<{
+    success: boolean;
+    transcriptions: Array<{
+      fileName: string;
+      transcription: string;
+      noteMarkdown?: string;
+      attachmentId?: number;
+    }>;
+  }> {
     try {
       const audioAttachments = attachments.filter(attachment =>
         this.isAudio(attachment.name || attachment.path)
@@ -627,7 +664,12 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
         return { success: true, transcriptions: [] };
       }
 
-      const transcriptions: Array<{ fileName: string; transcription: string; attachmentId?: number }> = [];
+      const transcriptions: Array<{
+        fileName: string;
+        transcription: string;
+        noteMarkdown?: string;
+        attachmentId?: number;
+      }> = [];
 
       const voiceModel = await prisma.aiModels.findUnique({
         where: { id: voiceModelId },
@@ -658,6 +700,11 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
               orderBy: { createdAt: 'desc' },
             });
 
+        const previousRawText = existingTranscription?.rawText || '';
+        const previousEditedText = existingTranscription?.editedText || '';
+        const hasManualUserEdits =
+          Boolean(previousEditedText.trim()) && previousEditedText !== previousRawText;
+
         const transcriptionRecord = existingTranscription
           ? await prisma.noteTranscription.update({
               where: { id: existingTranscription.id },
@@ -682,7 +729,7 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
           const fileResult = await FileService.getFile(attachment.path);
           cleanup = fileResult.cleanup;
 
-          const transcription = await this.transcribeAudio({
+          const detailed = await this.transcribeAudioDetailed({
             filePath: fileResult.path,
             voiceModelId,
             accountId,
@@ -692,15 +739,20 @@ Remember: ALWAYS use tools to implement your suggestions rather than just descri
             where: { id: transcriptionRecord.id },
             data: {
               status: 'completed',
-              rawText: transcription,
-              editedText: transcriptionRecord.editedText || transcription,
+              rawText: detailed.transcript,
+              editedText: hasManualUserEdits ? previousEditedText : detailed.transcript,
+              ...(detailed.segments && detailed.segments.length > 0
+                ? { segments: detailed.segments as any }
+                : {}),
+              ...(detailed.resolvedModel ? { model: detailed.resolvedModel } : {}),
               error: null,
             },
           });
 
           transcriptions.push({
             fileName: attachment.name || attachment.path,
-            transcription,
+            transcription: detailed.transcript,
+            noteMarkdown: detailed.noteMarkdown,
             attachmentId: storedAttachment?.id,
           });
 
