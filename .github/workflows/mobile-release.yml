@@ -10,7 +10,6 @@ on:
       - 'blinko-types/**'
       - 'package.json'
       - 'bun.lock'
-      - '.github/workflows/mobile-release.yml'
   workflow_dispatch:
     inputs:
       platform:
@@ -313,8 +312,11 @@ jobs:
           conf_path = Path('app/src-tauri/tauri.conf.json')
           conf = json.loads(conf_path.read_text())
           bundle_id = os.environ.get('BUNDLE_ID_OVERRIDE') or 'app.huashan.keepmemo'
+          cf_build_version = str(100 + int(os.environ['BUILD_NUMBER']))
           conf['identifier'] = bundle_id
-          conf.setdefault('bundle', {}).setdefault('iOS', {})['developmentTeam'] = os.environ['APPLE_TEAM_ID']
+          ios_conf = conf.setdefault('bundle', {}).setdefault('iOS', {})
+          ios_conf['developmentTeam'] = os.environ['APPLE_TEAM_ID']
+          ios_conf['bundleVersion'] = cf_build_version
           conf_path.write_text(json.dumps(conf, indent=2) + '\n')
 
           # Update ExportOptions.plist for App Store Connect / TestFlight
@@ -338,6 +340,13 @@ jobs:
           """
           Path('app/src-tauri/gen/apple/ExportOptions.plist').write_text(export_plist)
 
+          # Update project.yml CFBundleVersion as well
+          proj_yml_path = Path('app/src-tauri/gen/apple/project.yml')
+          if proj_yml_path.exists():
+              yml_text = proj_yml_path.read_text()
+              yml_text = re.sub(r'CFBundleVersion:\s*[^\n]+', f'CFBundleVersion: "{cf_build_version}"', yml_text)
+              proj_yml_path.write_text(yml_text)
+
           # Patch project.pbxproj directly so xcodebuild uses Apple Distribution + manual profile + target bundle ID
           pbx_path = Path('app/src-tauri/gen/apple/keepmemo.xcodeproj/project.pbxproj')
           pbx = pbx_path.read_text()
@@ -360,7 +369,7 @@ jobs:
           plist_text = plist_path.read_text()
           plist_text = re.sub(
               r'(<key>CFBundleVersion</key>\s*<string>)[^<]+(</string>)',
-              rf'\g<1>{os.environ["BUILD_NUMBER"]}\g<2>',
+              rf'\g<1>{cf_build_version}\g<2>',
               plist_text,
           )
           if 'ITSAppUsesNonExemptEncryption' not in plist_text:
@@ -369,7 +378,7 @@ jobs:
                   '\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n</dict>\n</plist>',
               )
           plist_path.write_text(plist_text)
-          print(f'Configured iOS bundle_id={bundle_id}, team={team_id}, profile={profile_name}, build_number={os.environ["BUILD_NUMBER"]}')
+          print(f'Configured iOS bundle_id={bundle_id}, team={team_id}, profile={profile_name}, cf_build_version={cf_build_version}')
           PY
 
       - name: Build and export signed iOS IPA
