@@ -118,7 +118,7 @@ export const AgentHost = observer(({ children }: { children: ReactNode }) => {
         <ModalContent aria-label={t('agent-title')}>
           <div className="km-agent-title">
             <Icon icon="tabler:stars" width={22} height={22} />
-            <h2>{t('agent-title')}</h2>
+            <h2>{t('memo-assistant')}</h2>
             <button type="button" className="keepmemo-icon ml-auto" onClick={close} disabled={busy} aria-label={t('close')}>
               <Icon icon="tabler:x" width={20} height={20} />
             </button>

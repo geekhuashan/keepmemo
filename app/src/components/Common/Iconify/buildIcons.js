@@ -8,6 +8,9 @@ import { iconToSVG } from '@iconify/utils';
 
 // Always include these icons even if they're not detected by scanning
 const ALWAYS_INCLUDE_ICONS = [
+  // Dynamic controls in the sidebar and mobile editor
+  'tabler:layout-grid-filled', 'tabler:sun', 'tabler:moon', 'tabler:layout-sidebar-left-collapse',
+  'tabler:tag-off', 'tabler:paperclip', 'tabler:hash', 'tabler:photo', 'tabler:bold', 'tabler:list', 'tabler:checkbox',
   // Icons used in functions or conditional returns that might be hard to detect
   'lets-icons:check-fill',
   'ci:radio-unchecked',

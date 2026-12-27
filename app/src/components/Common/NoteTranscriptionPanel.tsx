@@ -61,7 +61,7 @@ export const NoteTranscriptionPanel = ({
     for (const delayMs of [250, 900]) {
       await new Promise(resolve => window.setTimeout(resolve, delayMs));
       try {
-        const latest = await api.notes.detail.query({ id: noteId });
+        const latest = await api.notes.detail.mutate({ id: noteId });
         if (latest && typeof latest.content === 'string' && latest.content !== noteContent) {
           onNoteContentChange(latest.content);
           return;
@@ -198,7 +198,7 @@ export const NoteTranscriptionPanel = ({
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded(value => !value)}
       >
-        <Icon icon="tabler:waveform" width={18} height={18} className="text-primary" />
+        <Icon icon="tabler:microphone" width={18} height={18} className="text-primary" />
         <span>{t('voice-transcription', '语音转录')}</span>
         {records.length > 0 && <span className="keepmemo-transcription-count">{records.length}</span>}
         <span className="keepmemo-transcription-action">

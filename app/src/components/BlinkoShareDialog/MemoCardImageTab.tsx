@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Switch } from '@heroui/react';
+import { Switch } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Icon } from '@/components/Common/Iconify/icons';
@@ -26,18 +26,18 @@ interface ThemePalette {
 
 const THEMES: Record<CardThemeKey, ThemePalette> = {
   paper: {
-    label: '浮墨白',
+    label: 'share-theme-paper',
     outerBg: '#F4F6F8',
     cardBg: '#FFFFFF',
     cardBorder: '#ECEFEF',
     ink: '#2E3130',
     muted: '#949B98',
     accent: '#30CF79',
-    tagBg: '#EAFBF1',
-    tagInk: '#189F59',
+    tagBg: '#EFF4FF',
+    tagInk: '#4D75CF',
   },
   mint: {
-    label: '翠微绿',
+    label: 'share-theme-sage',
     outerBg: '#E6F9EE',
     cardBg: '#FFFFFF',
     cardBorder: '#CFF0DD',
@@ -48,7 +48,7 @@ const THEMES: Record<CardThemeKey, ThemePalette> = {
     tagInk: '#189F59',
   },
   warm: {
-    label: '暖阳米',
+    label: 'share-theme-warm',
     outerBg: '#F6F1E9',
     cardBg: '#FFFDF9',
     cardBorder: '#EAE1D3',
@@ -59,7 +59,7 @@ const THEMES: Record<CardThemeKey, ThemePalette> = {
     tagInk: '#A36B2C',
   },
   night: {
-    label: '静夜黑',
+    label: 'share-theme-pine',
     outerBg: '#121514',
     cardBg: '#1C201E',
     cardBorder: '#2C3330',
@@ -368,18 +368,18 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
         <QRCodeCanvas value={qrUrl} size={160} marginSize={1} level="M" bgColor="#FFFFFF" fgColor="#222222" />
       </div>
 
-      <div className="rounded-xl overflow-hidden border border-border/80 bg-secondbackground flex items-center justify-center p-2 max-h-[50dvh] overflow-y-auto">
+      <div className="keepmemo-share-preview">
         {dataUrl && (
           <img
             src={dataUrl}
             alt={t('share-card', '分享卡片')}
-            className="w-full max-w-[380px] h-auto rounded-lg"
+            className="mx-auto w-full max-w-[380px] h-auto"
           />
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-col gap-3">
+        <div className="keepmemo-share-themes">
           {(Object.keys(THEMES) as CardThemeKey[]).map(key => {
             const item = THEMES[key];
             const active = themeKey === key;
@@ -388,18 +388,22 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
                 key={key}
                 type="button"
                 onClick={() => setThemeKey(key)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  active ? 'border-primary text-[#189F59] dark:text-[#48DB8C] bg-primary/12' : 'border-border text-desc hover:bg-hover'
-                }`}
+                aria-pressed={active}
+                title={t(item.label)}
+                aria-label={t(item.label)}
+                style={{ background: item.outerBg }}
               >
-                {item.label}
+                <span style={{ background: item.cardBg, color: item.muted }}>
+                  <i style={{ background: item.accent }} /><i /><i /><i />
+                </span>
+                {active && <Icon icon="tabler:check" width={16} height={16} />}
               </button>
             );
           })}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-center gap-5">
           <label className="flex items-center gap-1.5 text-xs text-desc cursor-pointer select-none">
-            <span>二维码</span>
+            <span>{t('memo-qr')}</span>
             <Switch size="sm" isSelected={showQr} onValueChange={setShowQr} />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-desc cursor-pointer select-none">
@@ -409,18 +413,21 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 mt-1">
-        <Button variant="flat" className="flex-1" startContent={<Icon icon="tabler:download" width={18} height={18} />} onPress={handleDownloadImage}>
+      <div className="keepmemo-share-actions">
+        <button type="button" onClick={handleDownloadImage}>
+          <Icon icon="tabler:download" width={24} height={24} />
           {t('download-image', '保存图片')}
-        </Button>
+        </button>
         {canNativeShare && (
-          <Button variant="flat" className="flex-1" startContent={<Icon icon="tabler:share-2" width={18} height={18} />} onPress={handleNativeShare}>
-            系统分享
-          </Button>
+          <button type="button" onClick={handleNativeShare}>
+            <Icon icon="tabler:share-2" width={24} height={24} />
+            {t('memo-system-share')}
+          </button>
         )}
-        <Button color="primary" className="flex-1 !text-white font-semibold" startContent={<Icon icon="tabler:copy" width={18} height={18} />} onPress={handleCopyImage}>
+        <button type="button" onClick={handleCopyImage}>
+          <Icon icon="tabler:copy" width={24} height={24} />
           {t('copy-image', '复制图片')}
-        </Button>
+        </button>
       </div>
     </div>
   );

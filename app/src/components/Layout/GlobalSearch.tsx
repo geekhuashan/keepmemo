@@ -12,8 +12,6 @@ import { Note, ResourceType } from '@shared/lib/types';
 import { ScrollArea } from '../Common/ScrollArea';
 import { ResourceItemPreview } from '@/components/BlinkoResource/ResourceItem';
 import { allSettings } from '@/pages/settings';
-import { BlinkoCard } from '../BlinkoCard';
-import { ConvertTypeButton } from '../BlinkoCard/cardFooter';
 import { LoadingAndEmpty } from '../Common/LoadingAndEmpty';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
@@ -155,21 +153,6 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
       >
         <HighlightText text={note?.content?.substring(0, 60) || t('no-content')} searchTerm={searchQuery} />
       </button>
-      <div className="ml-auto hidden md:block" onClick={(e) => e.stopPropagation()}>
-        <ConvertTypeButton
-          blinkoItem={note}
-          tooltipPlacement="right"
-          toolTipClassNames={{
-            base: 'bg-content1 border border-default-200 shadow-lg',
-            content: 'p-0',
-          }}
-          tooltip={
-            <div className="max-w-[400px] p-0 rounded-2xl bg-transparent">
-              <BlinkoCard blinkoItem={note} withoutHoverAnimation withoutBoxShadow className='!border-none' />
-            </div>
-          }
-        />
-      </div>
     </div>
   );
 
@@ -211,16 +194,16 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
         }
       }}
       classNames={{
-        base: 'max-w-2xl mx-auto mt-10',
+        base: 'keepmemo-global-search max-w-2xl mx-auto mt-10',
       }}
     >
-      <ModalContent>
+      <ModalContent aria-label={t('search-notes')}>
         <ModalBody className="py-4">
           <div className="flex flex-col gap-3">
             {/* Search Input */}
             <Input
               ref={searchInputRef}
-              aria-label="global-search"
+              aria-label={t('search-notes')}
               className={cn("mt-4", {
                 'input-highlight': isAiQuestion,
               })}
@@ -251,6 +234,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
                       isIconOnly
                       variant="light"
                       size="sm"
+                      aria-label={t('clear-filters')}
                       onPress={() => setSearchQuery('')}
                       className="hover:text-danger transition-colors"
                     >

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 
 export interface recorderControls {
   startRecording: () => Promise<MediaStream | undefined>;
@@ -51,22 +51,20 @@ const useAudioRecorder: (
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder>();
-  const [timerInterval, setTimerInterval] = useState<NodeJS.Timer>();
+  const timerInterval = useRef<number>();
+  const mounted = useRef(false);
   const [recordingBlob, setRecordingBlob] = useState<Blob>();
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const hasStoppedRef = useRef<boolean>(false);
 
-  const _startTimer: () => void = useCallback(() => {
-    const interval = setInterval(() => {
-      setRecordingTime((time) => time + 1);
-    }, 1000);
-    setTimerInterval(interval);
-  }, [setRecordingTime, setTimerInterval]);
+  const _startTimer = useCallback(() => {
+    timerInterval.current = window.setInterval(() => setRecordingTime(time => time + 1), 1000);
+  }, []);
 
-  const _stopTimer: () => void = useCallback(() => {
-    timerInterval != null && clearInterval(timerInterval);
-    setTimerInterval(undefined);
-  }, [timerInterval, setTimerInterval]);
+  const _stopTimer = useCallback(() => {
+    window.clearInterval(timerInterval.current);
+    timerInterval.current = undefined;
+  }, []);
 
   const cleanupResources = useCallback(() => {
     // Stop all audio tracks
@@ -80,11 +78,20 @@ const useAudioRecorder: (
     }
   }, []);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      _stopTimer();
+      cleanupResources();
+    };
+  }, [_stopTimer, cleanupResources]);
+
   /**
    * Calling this method would result in the recording to start. Sets `isRecording` to true
    */
   const startRecording: () => Promise<MediaStream | undefined> = useCallback(async () => {
-    if (timerInterval != null) return undefined;
+    if (mediaStreamRef.current) return undefined;
     hasStoppedRef.current = false;
 
     try {
@@ -97,6 +104,12 @@ const useAudioRecorder: (
         }
       });
       
+      if (!mounted.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      setRecordingTime(0);
+      setRecordingBlob(undefined);
       // Save stream reference for later cleanup
       mediaStreamRef.current = stream;
 
@@ -151,6 +164,9 @@ const useAudioRecorder: (
         console.log("Recording stopped, data chunks:", dataChunks.length);
         const blob = new Blob(dataChunks, { type: options.mimeType || 'audio/webm' });
         console.log("Final blob created:", blob.size, "bytes, type:", blob.type);
+        _stopTimer();
+        setIsRecording(false);
+        setIsPaused(false);
         setRecordingBlob(blob);
         
         // Only auto-cleanup resources if not manually stopped to avoid duplicated cleanup
@@ -177,6 +193,8 @@ const useAudioRecorder: (
     } catch (err: any) {
       console.error("Failed to get microphone access:", err.name, err.message);
 
+      cleanupResources();
+      setIsRecording(false);
       // Clear cached permission on any error
       localStorage.removeItem('microphone_permission_granted');
 
@@ -193,7 +211,7 @@ const useAudioRecorder: (
       throw err; // Rethrow error for UI handling
     }
   }, [
-    timerInterval,
+    _stopTimer,
     setIsRecording,
     setMediaRecorder,
     _startTimer,
@@ -222,7 +240,6 @@ const useAudioRecorder: (
     }
     
     _stopTimer();
-    setRecordingTime(0);
     setIsRecording(false);
     setIsPaused(false);
     

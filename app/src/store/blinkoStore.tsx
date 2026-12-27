@@ -77,7 +77,7 @@ export class BlinkoStore implements Store {
 
   searchText: string = '';
   isCreateMode: boolean = true
-  curSelectedNote: Note | null = null;
+  curSelectedNote: (Note & { isOffline?: boolean }) | null = null;
   curMultiSelectIds: number[] = [];
   isMultiSelectMode: boolean = false;
   editingNoteId: number | null = null;

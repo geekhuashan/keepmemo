@@ -1,14 +1,7 @@
-import { Icon } from '@/components/Common/Iconify/icons';
-import { Tooltip } from '@heroui/react';
-import { Note, NoteType } from '@shared/lib/types';
-import { ConvertItemFunction, ShowEditTimeModel } from '../BlinkoRightClickMenu';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { useTranslation } from 'react-i18next';
-import { _ } from '@/lib/lodash';
 import { CommentCount } from './commentButton';
 import { BlinkoItem } from '.';
-import { RootStore } from '@/store';
-import dayjs from '@/lib/dayjs';
 
 interface CardFooterProps {
   blinkoItem: BlinkoItem;
@@ -31,5 +24,3 @@ export const CardFooter = ({ blinkoItem }: CardFooterProps) => {
     </div>
   );
 };
-
-export const ConvertTypeButton = () => null;

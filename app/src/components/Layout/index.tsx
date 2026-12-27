@@ -12,6 +12,7 @@ import { useMediaQuery } from 'usehooks-ts';
 import { slide as Menu } from 'react-burger-menu';
 import { eventBus } from '@/lib/event';
 import AiWritePop from '../Common/PopoverFloat/aiWritePop';
+import { CaptureStatsProvider } from './CaptureStats';
 import { Sidebar } from './Sidebar';
 import { MobileFlomoComposer } from './MobileFlomoComposer';
 import FilterPop from '../Common/PopoverFloat/filterPop';
@@ -31,7 +32,7 @@ export const SideBarItem = 'p-2 flex flex-row items-center cursor-pointer gap-2 
 
 export const getFixedHeaderBackground = () => document.documentElement.classList.contains('dark') ? '#131514ed' : '#fafafaed';
 
-const PageTitle = observer(() => {
+const PageTitle = observer(({ mobile }: { mobile: boolean }) => {
   const { t } = useTranslation();
   const blinko = RootStore.Get(BlinkoStore);
   const base = RootStore.Get(BaseStore);
@@ -44,14 +45,19 @@ const PageTitle = observer(() => {
   const to = params.get('to');
   const tag = blinko.tagList.value?.falttenTags.find(item => item.id === Number(params.get('tagId')));
   const filtered = feed && getSearchWithClearedFilters(params) !== (params.size ? '?' + params.toString() : '');
-  let title = feed ? (trash ? t('trash') : archived ? t('archived') : 'MEMO') : t(base.currentTitle || 'all-notes');
+  let title = feed ? (trash ? t('trash') : archived ? t('archived') : blinko.config.value?.customTitle || t('blinko')) : t(base.currentTitle || 'all-notes');
 
+  if (pathname === '/review') title = t(params.get('mode') === 'random' ? 'random-mode' : 'daily-review');
   if (pathname === '/ai') title = RootStore.Get(AiStore).currentConversation.value?.title || title;
   if (filtered) {
     if (params.has('searchText')) title = '“' + params.get('searchText') + '”';
     else if (tag) title = '#' + tag.name;
     else if (from && to && from !== to) title = from + ' – ' + to;
     else if (from) title = from === dayjs().format('YYYY-MM-DD') ? t('today') : from;
+    else if (params.has('withoutTag')) title = t('no-tag');
+    else if (params.has('withFile')) title = t('has-file');
+    else if (params.has('withLink')) title = t('has-link');
+    else if (params.has('hasTodo')) title = t('has-todo');
     else title = t('filtered-notes');
   }
 
@@ -83,7 +89,7 @@ const PageTitle = observer(() => {
 
   return (
     <div className="keepmemo-page-title">
-      <h1 title={title}>{title}</h1>
+      <h1 title={title}>{feed && mobile ? <FilterPop label={title} /> : title}</h1>
       {filtered ? (
         <button className="keepmemo-icon" aria-label={t('clear-filters')} title={t('clear-filters')}
           onClick={() => setParams(getSearchWithClearedFilters(params))}>
@@ -129,41 +135,45 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
   const width = blinko.config.value?.maxHomePageWidth;
   return (
     <AgentHost key={user.id}>
-      <div id="outer-container" className={`h-mobile-full keepmemo-flomo-shell ${centered ? 'keepmemo-centered' : ''} ${feed ? 'keepmemo-feed-page' : ''}`}
-        style={{ '--memo-width': width ? width + 'px' : undefined, '--sidebar-width': base.sideBarWidth + 'px' } as React.CSSProperties}>
-        <AiWritePop />
-        {isPc ? <Sidebar /> : (
-          <Menu disableAutoFocus isOpen={isOpen} onClose={() => setOpen(false)} width="min(308px, 86vw)"
-            customBurgerIcon={false} customCrossIcon={false}>
-            <Sidebar onItemClick={() => setOpen(false)} />
-          </Menu>
-        )}
-        <main id="page-wrap" className="keepmemo-flomo-main">
-          <header className="blinko-mobile-header keepmemo-flomo-header">
-            {pathname === '/detail' ? (
-              <button type="button" className="keepmemo-icon" aria-label={t('back')} title={t('back')}
-                onClick={() => window.history.state?.idx > 0 || window.history.state?.usr?.fromAgent ? navigate(-1) : navigate('/', { replace: true })}>
-                <Icon icon="tabler:chevron-left" width={23} height={23} />
-              </button>
-            ) : !isPc && (
-              <button type="button" className="keepmemo-icon" onClick={() => setOpen(true)} aria-label={t('open-sidebar')}>
-                <Icon height={22} icon="tabler:menu-2" width={22} />
-              </button>
-            )}
-            <PageTitle />
-            <div className="keepmemo-header-actions">
-              <BarSearchInput isPc={isPc} />
-              {feed && <FilterPop />}
-            </div>
-            {header}
-          </header>
-          <ScrollArea className="keepmemo-flomo-scroll">
-            <div className="relative flex h-full w-full flex-col layout-container">{children}</div>
-          </ScrollArea>
-          {!isPc && <MobileFlomoComposer />}
-          <BlinkoRightClickMenu />
-        </main>
-      </div>
+      <CaptureStatsProvider>
+        <div id="outer-container" className={`h-mobile-full keepmemo-flomo-shell ${centered ? 'keepmemo-centered' : ''} ${feed ? 'keepmemo-feed-page' : ''}`}
+          style={{ '--memo-width': width ? width + 'px' : undefined, '--sidebar-width': base.sideBarWidth + 'px' } as React.CSSProperties}>
+          <AiWritePop />
+          {isPc ? <Sidebar /> : (
+            <Menu disableAutoFocus isOpen={isOpen} onClose={() => setOpen(false)} width="min(336px, 81vw)"
+              customBurgerIcon={false} customCrossIcon={false}>
+              <Sidebar onItemClick={() => setOpen(false)} />
+            </Menu>
+          )}
+          <main id="page-wrap" className="keepmemo-flomo-main" data-drawer-open={isOpen}>
+            <header className="blinko-mobile-header keepmemo-flomo-header">
+              {pathname === '/detail' ? (
+                <button type="button" className="keepmemo-icon" aria-label={t('back')} title={t('back')}
+                  onClick={() => window.history.state?.idx > 0 || window.history.state?.usr?.fromAgent ? navigate(-1) : navigate('/', { replace: true })}>
+                  <Icon icon="tabler:chevron-left" width={23} height={23} />
+                </button>
+              ) : !isPc && (
+                <button type="button" className="keepmemo-icon" onClick={() => setOpen(true)} aria-label={t('open-sidebar')}>
+                  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 9h14M5 15h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
+              <PageTitle mobile={!isPc} />
+              <div className="keepmemo-header-actions">
+                <BarSearchInput isPc={isPc} />
+                {feed && isPc && <FilterPop />}
+              </div>
+              {header}
+            </header>
+            <ScrollArea className="keepmemo-flomo-scroll">
+              <div className="relative flex h-full w-full flex-col layout-container">{children}</div>
+            </ScrollArea>
+            {!isPc && <MobileFlomoComposer />}
+            <BlinkoRightClickMenu />
+          </main>
+        </div>
+      </CaptureStatsProvider>
     </AgentHost>
   );
 });

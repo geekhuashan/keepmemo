@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { MarkdownRender } from '@/components/Common/MarkdownRender';
 import { FilesAttachmentRender } from '../Common/AttachmentRender';
 import { Note } from '@shared/lib/types';
@@ -15,34 +15,61 @@ interface NoteContentProps {
   isShareMode?: boolean;
 }
 
-const FOLD_CHAR_THRESHOLD = 620;
-const FOLD_LINE_THRESHOLD = 14;
-
 export const NoteContent = observer(({ blinkoItem, blinko, isExpanded, isShareMode }: NoteContentProps) => {
   const { t } = useTranslation();
   const [unfolded, setUnfolded] = useState(false);
-  const raw = blinkoItem.content ?? '';
-  const lineCount = raw ? raw.split('\n').length : 0;
-  const shouldFold = !isExpanded && !isShareMode && (raw.length > FOLD_CHAR_THRESHOLD || lineCount > FOLD_LINE_THRESHOLD);
-  const isCollapsed = shouldFold && !unfolded;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [foldHeight, setFoldHeight] = useState<number>();
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content || isExpanded || isShareMode) {
+      setFoldHeight(undefined);
+      return;
+    }
+    // Measure rendered Markdown, including wrapped lists and late-loading images.
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(content).lineHeight);
+      const limit = lineHeight * 6;
+      if (content.offsetHeight <= limit + lineHeight / 2) {
+        setFoldHeight(undefined);
+        return;
+      }
+      // Keep the last visible line intact even when list items have extra margins.
+      const range = document.createRange();
+      range.selectNodeContents(content);
+      const top = content.getBoundingClientRect().top;
+      const crossing = Array.from(range.getClientRects()).find(rect =>
+        rect.height <= lineHeight * 1.5 && rect.top < top + limit && rect.bottom > top + limit
+      );
+      setFoldHeight(crossing ? Math.floor(crossing.top - top) : limit);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [isExpanded, isShareMode]);
+  const isCollapsed = foldHeight !== undefined && !unfolded;
 
   return (
     <div className="keepmemo-note-body">
-      <div className={isCollapsed ? 'keepmemo-note-folded' : ''}>
-        <MarkdownRender
-          content={blinkoItem.content}
-          onChange={(newContent) => {
-            if (isShareMode) return;
-            blinkoItem.content = newContent;
-            blinko.upsertNote.call({ id: blinkoItem.id, content: newContent, refresh: false });
-          }}
-          isShareMode={isShareMode}
-          largeSpacing={isShareMode || isExpanded}
-        />
+      <div style={{ maxHeight: isCollapsed ? foldHeight : undefined }} className={isCollapsed ? 'keepmemo-note-folded' : ''}>
+        <div ref={contentRef} className="flow-root">
+          <MarkdownRender
+            content={blinkoItem.content}
+            onChange={(newContent) => {
+              if (isShareMode) return;
+              blinkoItem.content = newContent;
+              blinko.upsertNote.call({ id: blinkoItem.id, content: newContent, refresh: false });
+            }}
+            isShareMode={isShareMode}
+            largeSpacing={isShareMode || isExpanded}
+          />
+        </div>
       </div>
-      {shouldFold && (
+      {foldHeight !== undefined && (
         <button
           type="button"
+          aria-expanded={unfolded}
           className="keepmemo-fold-toggle"
           onClick={(e) => {
             e.stopPropagation();

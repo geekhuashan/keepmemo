@@ -214,6 +214,7 @@ export const Organize = observer(({ initialIds, onSave, setBusy, setDirty, agent
         <div className="km-row km-task-presets">
           {['summary', 'tasks', 'connections'].map(key => (
             <button key={key} type="button" aria-pressed={task === t('agent-prompt-' + key)} onClick={() => setAction(key)}>
+              <Icon icon={key === 'summary' ? 'tabler:sparkles' : key === 'tasks' ? 'tabler:list-check' : 'tabler:link'} width={19} height={19} />
               {t('agent-action-' + key)}
             </button>
           ))}

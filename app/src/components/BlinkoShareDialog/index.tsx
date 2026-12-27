@@ -238,12 +238,13 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
   const currentNote = RootStore.Get(BlinkoStore).curSelectedNote;
 
   return (
-    <Card shadow="none" className="flex flex-col gap-2 p-2">
+    <Card shadow="none" className="keepmemo-share flex flex-col gap-2 p-2">
       <div className="w-full mb-1">
-        <div className="flex p-1 gap-1.5 flex-wrap">
+        <div className="keepmemo-share-tabs">
           <Button
             size="sm"
-            variant={store.selectedTab === "card" ? "solid" : "light"}
+            variant="light"
+            aria-pressed={store.selectedTab === "card"}
             color={store.selectedTab === "card" ? "primary" : "default"}
             className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
             onPress={() => store.setSelectedTab("card")}
@@ -253,17 +254,19 @@ export const BlinkoShareDialog = observer(({ defaultSettings }: ShareDialogProps
           </Button>
           <Button
             size="sm"
-            variant={store.selectedTab === "public" ? "solid" : "light"}
+            variant="light"
+            aria-pressed={store.selectedTab === "public"}
             color={store.selectedTab === "public" ? "primary" : "default"}
             className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
             onPress={() => store.setSelectedTab("public")}
           >
-            <Icon icon="mdi:public" width="18" height="18" />
+            <Icon icon="material-symbols:public" width="18" height="18" />
             {t("public-share")}
           </Button>
           <Button
             size="sm"
-            variant={store.selectedTab === "internal" ? "solid" : "light"}
+            variant="light"
+            aria-pressed={store.selectedTab === "internal"}
             color={store.selectedTab === "internal" ? "primary" : "default"}
             className="py-1.5 px-3 font-medium text-sm flex items-center gap-1.5 rounded-lg transition-colors"
             onPress={() => store.setSelectedTab("internal")}

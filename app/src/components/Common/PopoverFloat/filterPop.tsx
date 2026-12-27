@@ -9,7 +9,7 @@ import { today, getLocalTimeZone, parseDate } from "@internationalized/date";
 import dayjs from "@/lib/dayjs";
 import TagSelector from "@/components/Common/TagSelector";
 
-export default function FilterPop() {
+export default function FilterPop({ label }: { label?: string }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
 
@@ -68,10 +68,15 @@ export default function FilterPop() {
   };
 
   return (
-    <Popover placement="bottom-end" isOpen={isOpen} onOpenChange={setIsOpen}>
+    <Popover placement={label ? "bottom" : "bottom-end"} isOpen={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger>
-        <Button isIconOnly size="sm" variant="light" className="keepmemo-icon keepmemo-filter" aria-label={t('filter-notes')} title={t('filter-notes')}>
-          <Icon icon="tabler:adjustments-horizontal" width="19" height="19" />
+        <Button isIconOnly={!label} size="sm" variant="light" className={label ? 'keepmemo-title-filter' : 'keepmemo-icon keepmemo-filter'} aria-label={[label, t('filter-notes')].filter(Boolean).join(' ')} title={t('filter-notes')}>
+          {label ? <>
+            <span className="truncate">{label}</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="m3.5 6 4.5 4.5L12.5 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </> : <Icon icon="tabler:adjustments-horizontal" width="19" height="19" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent>

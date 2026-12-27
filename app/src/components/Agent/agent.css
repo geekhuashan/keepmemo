@@ -165,15 +165,27 @@
 .km-primary:hover:not(:disabled) { filter: brightness(.93); }
 .km-check { cursor: pointer; font-size: 13px; }
 .km-check input { width: 16px; height: 16px; accent-color: var(--keepmemo-accent); }
+.km-task-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .km-task-presets button {
-  padding: 6px 12px;
-  border-radius: 7px;
+  --tone: var(--keepmemo-accent);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--keepmemo-line);
+  border-radius: 12px;
   font-size: 13px;
-  background: var(--keepmemo-canvas);
+  font-weight: 550;
+  text-align: left;
+  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--tone) 14%, transparent), transparent 85%);
 }
+.km-task-presets button:nth-child(2) { --tone: #8977ed; }
+.km-task-presets button:nth-child(3) { --tone: #578aed; }
+.km-task-presets svg { color: var(--tone); }
 .km-task-presets button[aria-pressed=true], .km-task-presets button:hover {
-  color: var(--keepmemo-accent);
-  background: var(--keepmemo-tint);
+  border-color: var(--tone);
+  background-color: color-mix(in srgb, var(--tone) 6%, var(--keepmemo-surface));
 }
 
 .km-sources:empty { display: none; }
@@ -237,11 +249,11 @@
   .keepmemo-agent {
     width: 100% !important;
     height: min(92dvh, 100%) !important;
-    border-radius: 18px 18px 0 0;
+    border-radius: 28px 28px 0 0;
     border-bottom: 0;
   }
   .km-agent-body { padding: 0 16px max(20px, env(safe-area-inset-bottom)); }
-  .km-agent-title { padding: 7px 10px 0 18px; }
+  .km-agent-title { padding: 10px 12px 4px 20px; }
   .km-tabs { padding: 0 18px; gap: 20px; }
   .keepmemo-agent :is(input:not([type=checkbox]), textarea, select) { font-size: 16px; }
   .km-row { gap: 6px; }

@@ -11,6 +11,7 @@ export type OnSendContentType = {
 }
 
 export type FileType = {
+  metadata?: { isUserVoiceRecording?: boolean; audioDuration?: string; audioDurationSeconds?: number };
   name: string
   size: number
   previewType: 'image' | 'audio' | 'video' | 'other'

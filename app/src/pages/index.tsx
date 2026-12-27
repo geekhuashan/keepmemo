@@ -12,7 +12,7 @@ import { BlinkoEditor } from '@/components/BlinkoEditor';
 import { ScrollArea, type ScrollAreaHandles } from '@/components/Common/ScrollArea';
 import { BlinkoCard } from '@/components/BlinkoCard';
 import { useMediaQuery } from 'usehooks-ts';
-import { BlinkoAddButton } from '@/components/BlinkoAddButton';
+import { FeedShortcuts } from '@/components/Layout/FeedShortcuts';
 import { LoadingAndEmpty } from '@/components/Common/LoadingAndEmpty';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { useMemo, useState, useEffect, useRef } from 'react';
@@ -135,6 +135,7 @@ const Home = observer(() => {
         </div>
       )}
 
+      {currentListState.isEmpty && !isPc && <FeedShortcuts />}
       <LoadingAndEmpty
         isLoading={currentListState.isLoading && !currentListState.value?.length}
         isEmpty={currentListState.isEmpty}
@@ -149,6 +150,7 @@ const Home = observer(() => {
           onBottom={() => currentListState.callNextPage({})}
           className="keepmemo-flomo-feed">
 
+          {!isPc && <FeedShortcuts />}
           {isTodoView ? (
             <div className="timeline-view relative">
               {Object.entries(todosByDate).map(([date, { displayDate, todos }]) => (

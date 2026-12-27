@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { observer } from 'mobx-react-lite';
 import { useTranslation } from 'react-i18next';
@@ -10,40 +10,19 @@ import { RootStore } from '@/store';
 import { BaseStore } from '@/store/baseStore';
 import { UserStore } from '@/store/user';
 import { BlinkoStore } from '@/store/blinkoStore';
-import { api } from '@/lib/trpc';
+import { useCaptureStats } from './CaptureStats';
 import dayjs from '@/lib/dayjs';
 
 interface SidebarProps {
   onItemClick?: () => void;
 }
 
-type Stats = Awaited<ReturnType<typeof api.analytics.captureStats.query>>;
-
-const Activity = observer(({ today, onItemClick }: SidebarProps & { today: string }) => {
+const Activity = observer(({ onItemClick }: SidebarProps) => {
   const { t, i18n } = useTranslation();
   const blinko = RootStore.Get(BlinkoStore);
-  const user = RootStore.Get(UserStore);
   const [params] = useSearchParams();
-  const [stats, setStats] = useState<Stats>();
   const [hover, setHover] = useState('');
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  useEffect(() => {
-    if (!user.id || !blinko.isOnline) return;
-    let current = true;
-    api.analytics.captureStats
-      .query({ timeZone })
-      .then(value => {
-        if (current) setStats(value);
-      })
-      .catch(() => {
-        if (current) setStats(undefined);
-      });
-    return () => {
-      current = false;
-    };
-  }, [user.id, blinko.isOnline, blinko.updateTicker, today, timeZone]);
-
+  const { stats, today } = useCaptureStats();
   const counts = new Map(stats?.recent.map(day => [day.date, day.count]));
   const days = Array.from({ length: 112 }, (_, index) => dayjs(today).subtract(111 - index, 'day'));
   const months = new Intl.DateTimeFormat(i18n.resolvedLanguage, { month: 'short' });
@@ -51,6 +30,17 @@ const Activity = observer(({ today, onItemClick }: SidebarProps & { today: strin
 
   return (
     <div className="keepmemo-stats">
+      <Link to="/analytics" onClick={onItemClick} className="keepmemo-stat-strip" title={t('analytics')}>
+        <span>
+          <strong>{stats?.noteCount ?? '–'}</strong>{t('memo-count')}
+        </span>
+        <span>
+          <strong>{tagCount ?? '–'}</strong>{t('tags')}
+        </span>
+        <span>
+          <strong>{stats?.activeDays ?? '–'}</strong>{t('capture-days')}
+        </span>
+      </Link>
       <div className="keepmemo-activity-grid" aria-label={t('activity-calendar')} onMouseLeave={() => setHover('')}>
         {days.map(day => {
           const date = day.format('YYYY-MM-DD');
@@ -79,17 +69,6 @@ const Activity = observer(({ today, onItemClick }: SidebarProps & { today: strin
             .filter((day, index) => index === 0 || (day.date() === 1 && index > 12))
             .map(day => <span key={day.format('YYYY-MM')}>{months.format(day.toDate())}</span>)}
       </div>
-      <Link to="/analytics" onClick={onItemClick} className="keepmemo-stat-strip" title={t('analytics')}>
-        <span>
-          <strong>{stats?.noteCount ?? '–'}</strong>MEMO
-        </span>
-        <span>
-          <strong>{tagCount ?? '–'}</strong>TAG
-        </span>
-        <span>
-          <strong>{stats?.activeDays ?? '–'}</strong>DAY
-        </span>
-      </Link>
     </div>
   );
 });
@@ -103,25 +82,17 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const agent = useAgent();
-  const [today, setToday] = useState(() => dayjs().format('YYYY-MM-DD'));
   const drawer = !!onItemClick;
   const collapsed = !drawer && base.isSidebarCollapsed;
   const showReview = !blinko.config.value?.isCloseDailyReview;
   const displayName = user.nickname || user.name || t('blinko', '先记着');
+  const filter = ['withoutTag', 'withFile', 'withLink', 'hasTodo'].find(key => searchParams.has(key));
   const isAllMemos =
     location.pathname === '/' &&
     !searchParams.has('tagId') &&
     !searchParams.has('from') &&
     ['all', null].includes(searchParams.get('path'));
   const isTrash = location.pathname === '/' && searchParams.get('path') === 'trash';
-
-  useEffect(() => {
-    const rollover = window.setTimeout(
-      () => setToday(dayjs().format('YYYY-MM-DD')),
-      dayjs().add(1, 'day').startOf('day').diff(dayjs()) + 200
-    );
-    return () => window.clearTimeout(rollover);
-  }, [today]);
 
   const navItem = (key: string, href: string, icon: string, label: string, active: boolean) => (
     <Link
@@ -161,15 +132,14 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
               <img src="/logo.svg" alt="KeepMemo" width={28} height={28} />
               <div className="keepmemo-brand-text">
                 <strong>{displayName}</strong>
-                <span className="keepmemo-pro-badge">PRO</span>
               </div>
             </Link>
-            <div className="flex items-center gap-0.5">
+            <div className="keepmemo-profile-actions">
               <button
                 type="button"
                 className="keepmemo-icon"
-                aria-label="Toggle theme"
-                title="切换明暗主题"
+                aria-label={t('theme')}
+                title={t('theme')}
                 onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
               >
                 <Icon icon={resolvedTheme === 'dark' ? 'tabler:sun' : 'tabler:moon'} width={17} height={17} />
@@ -188,10 +158,19 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
       </div>
 
       <div className="keepmemo-nav-scroll">
-        {!collapsed && <Activity today={today} onItemClick={onItemClick} />}
+        {!collapsed && <Activity onItemClick={onItemClick} />}
         <nav>
-          {navItem('all', '/', 'tabler:layout-grid', '全部笔记', isAllMemos)}
-          {showReview && navItem('review', '/review', 'tabler:arrows-shuffle', '每日回顾', location.pathname === '/review')}
+          {navItem('all', '/', 'tabler:layout-grid-filled', t('all-notes'), isAllMemos && !filter)}
+          {!collapsed && (
+            <div className="keepmemo-nav-filters">
+              {navItem('withoutTag', '/?withoutTag=1', 'tabler:tag-off', t('no-tag'), isAllMemos && filter === 'withoutTag')}
+              {navItem('withFile', '/?withFile=1', 'tabler:file-import', t('has-file'), isAllMemos && filter === 'withFile')}
+              {navItem('withLink', '/?withLink=1', 'tabler:link', t('has-link'), isAllMemos && filter === 'withLink')}
+              {navItem('hasTodo', '/?hasTodo=1', 'tabler:list-check', t('has-todo'), isAllMemos && filter === 'hasTodo')}
+            </div>
+          )}
+          {showReview && navItem('review', '/review', 'tabler:sparkles', t('daily-review'), location.pathname === '/review' && searchParams.get('mode') !== 'random')}
+          {showReview && navItem('random', '/review?mode=random', 'ri:footprint-fill', t('random-mode'), location.pathname === '/review' && searchParams.get('mode') === 'random')}
         </nav>
         {!collapsed && !!blinko.tagList.value?.listTags.length && <TagListPanel />}
       </div>
@@ -219,7 +198,7 @@ export const Sidebar = observer(({ onItemClick }: SidebarProps) => {
               }}
             >
               <Icon icon="tabler:sparkles" width={16} height={16} />
-              <span>AI 助手</span>
+              <span>{t('memo-assistant')}</span>
               {agent.pending > 0 && <span className="keepmemo-counter">{agent.pending}</span>}
             </button>
             <Link

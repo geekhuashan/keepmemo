@@ -31,7 +31,7 @@ export const CardHeader = observer(({ blinkoItem: note, blinko, isShareMode, isE
   const isPc = useMediaQuery('(min-width: 768px)');
   const ownsNote = Number(RootStore.Get(UserStore).id) === note.accountId;
   const date = dayjs(blinko.config.value?.isOrderByCreateTime ? note.createdAt : note.updatedAt);
-  const displayDate = getDisplayTime(note.createdAt, note.updatedAt);
+  const displayDate = blinko.config.value?.timeFormat ? getDisplayTime(note.createdAt, note.updatedAt) : date.format('YYYY-MM-DD HH:mm');
   const select = () => { blinko.curSelectedNote = _.cloneDeep(note); };
   const editable = !isShareMode && !blinko.isMultiSelectMode;
 
@@ -60,12 +60,11 @@ export const CardHeader = observer(({ blinkoItem: note, blinko, isShareMode, isE
             event.stopPropagation();
             select();
             ShowEditTimeModel();
-          }}>{displayDate}</time>
+          }}>{note.isTop && t('memo-pinned') + ' · '}{displayDate}</time>
         {!isShareMode && note.metadata?.agentSource && <span className="keepmemo-origin">
           <Icon icon="tabler:sparkles" width={12} height={12} />
           <span>{note.metadata.agentName || 'Agent'}</span>
         </span>}
-        {note.isTop && <Icon className="ml-1 text-primary" icon="solar:bookmark-bold" width={14} height={14} />}
         {!blinko.isMultiSelectMode && (
           <div className="keepmemo-card-quick">
             {isPc && editable && !!note.id && !note.isRecycle && (

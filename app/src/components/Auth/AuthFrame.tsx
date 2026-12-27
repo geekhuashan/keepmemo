@@ -13,10 +13,13 @@ export const AuthFrame = observer(({ children, signup }: { children: ReactNode; 
   const form = (
     <main className="keepmemo-auth">
       <section>
-        <h1>
-          <img src="/logo.svg" width={44} height={44} alt="" />
-          {signup ? t('create-keepmemo') : (config?.customTitle || 'KeepMemo')}
-        </h1>
+        <header>
+          <div className="keepmemo-auth-mark" aria-hidden="true">
+            <img src="/logo.svg" width={64} height={64} alt="" />
+          </div>
+          <h1>{signup ? t('create-keepmemo') : (config?.customTitle || t('blinko'))}</h1>
+          {!signup && <p>{t('memo-tagline')}</p>}
+        </header>
         {children}
       </section>
     </main>

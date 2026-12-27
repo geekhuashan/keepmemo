@@ -28,6 +28,7 @@ import copy from 'copy-to-clipboard';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 import { showNoteHistory } from '../BlinkoNoteHistory/HistoryButton';
 import { useAgent } from '../Agent/context';
+import { _ } from '@/lib/lodash';
 import { eventBus } from '@/lib/event';
 
 
@@ -269,7 +270,7 @@ const handleTop = () => {
 export const ShowShareCardModal = (targetNote?: Note | null) => {
   const blinko = RootStore.Get(BlinkoStore);
   if (targetNote) {
-    blinko.curSelectedNote = _.cloneDeep(targetNote) as any;
+    blinko.curSelectedNote = _.cloneDeep(targetNote);
   }
   const note = targetNote || blinko.curSelectedNote;
   RootStore.Get(DialogStore).setData({

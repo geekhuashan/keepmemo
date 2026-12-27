@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, ModalContent } from '@heroui/react';
+import { flushSync } from 'react-dom';
+import { eventBus } from '@/lib/event';
+import { useHistoryBack } from '@/lib/hooks';
 import { observer } from 'mobx-react-lite';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +11,7 @@ import { RootStore } from '@/store';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { ToastPlugin } from '@/store/module/Toast/Toast';
 import { NoteType } from '@shared/lib/types';
-import { ShowAudioDialog } from '@/components/Common/AudioDialog';
+import { MyAudioRecorder } from '@/components/Common/AudioDialog';
 import axiosInstance from '@/lib/axios';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
 
@@ -37,12 +41,39 @@ export const MobileFlomoComposer = observer(() => {
 
   const [text, setText] = useState<string>(() => blinko.createContentStorage.value?.content || '');
   const [focused, setFocused] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const open = focused || recording;
   const [showTags, setShowTags] = useState(false);
   const [files, setFiles] = useState<PendingUpload[]>([]);
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const dockRef = useRef<HTMLDivElement | null>(null);
+  const holdTimer = useRef<number>();
+  const held = useRef(false);
+  const cancelHold = () => window.clearTimeout(holdTimer.current);
+
+  const closeComposer = () => {
+    setRecording(false);
+    setFocused(false);
+    setShowTags(false);
+  };
+  const openComposer = () => {
+    // Focus within the tap event so iOS opens the keyboard immediately.
+    flushSync(() => setFocused(true));
+    textareaRef.current?.focus({ preventScroll: true });
+  };
+  useHistoryBack({ state: open && isVisible, onStateChange: closeComposer, historyState: 'quickCapture' });
+  useEffect(() => {
+    if (!isVisible) {
+      closeComposer();
+      return;
+    }
+    eventBus.on('composer:focus', openComposer);
+    return () => {
+      cancelHold();
+      eventBus.off('composer:focus', openComposer);
+    };
+  }, [isVisible]);
 
   useEffect(() => {
     blinko.noteContent = text;
@@ -52,18 +83,6 @@ export const MobileFlomoComposer = observer(() => {
       // ignore storage quota errors
     }
   }, [text, blinko]);
-
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (!dockRef.current) return;
-      if (!dockRef.current.contains(e.target as Node)) {
-        setFocused(false);
-        setShowTags(false);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, []);
 
   const allPathTags: string[] = useMemo(() => {
     const raw = blinko.tagList.value?.pathTags || [];
@@ -166,7 +185,10 @@ export const MobileFlomoComposer = observer(() => {
   const isUploading = files.some(f => f.uploading);
   const readyAttachments = files.filter(f => Boolean(f.uploadPath));
   const canSend = !sending && !isUploading && (Boolean(text.trim()) || readyAttachments.length > 0);
-  const showTools = focused || showTags || Boolean(text.trim()) || files.length > 0;
+  const record = () => {
+    textareaRef.current?.blur();
+    setRecording(true);
+  };
 
   const handleSubmit = async () => {
     if (!canSend) return;
@@ -198,174 +220,156 @@ export const MobileFlomoComposer = observer(() => {
     }
   };
 
+  const draft = text.trim() || files.map(file => file.name).join(', ');
+  const tools = [
+    { icon: 'hash', label: t('tags'), action: () => {
+      if (allPathTags.length) setShowTags(v => !v);
+      else insertAtCursor('#');
+    } },
+    { icon: 'photo', label: t('upload-file'), action: () => fileInputRef.current?.click() },
+    { icon: 'bold', label: t('bold'), action: () => {
+      const el = textareaRef.current;
+      const selection = el ? text.slice(el.selectionStart, el.selectionEnd) : '';
+      insertAtCursor('**' + selection + '**', selection ? 0 : 2);
+    } },
+    { icon: 'list', label: t('list'), action: () => insertAtCursor(text && !text.endsWith('\n') ? '\n- ' : '- ') },
+    { icon: 'checkbox', label: t('todo'), action: () => insertAtCursor(text && !text.endsWith('\n') ? '\n- [ ] ' : '- [ ] ') },
+  ];
+
   return (
-    <div ref={dockRef} className="keepmemo-wechat-dock" role="region" aria-label={t('write-memo')}>
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.md"
-        className="hidden"
-        onChange={e => {
-          const picked = Array.from(e.target.files || []);
-          picked.forEach(file => void uploadSingleFile(file));
-          e.target.value = '';
-        }}
-      />
-
-      {files.length > 0 && (
-        <div className="keepmemo-wechat-attachments">
-          {files.map(item => (
-            <div key={item.id} className="keepmemo-wechat-chip">
-              <Icon
-                icon={
-                  item.uploading
-                    ? 'svg-spinners:180-ring-with-bg'
-                    : item.type.startsWith('audio/')
-                    ? 'tabler:microphone'
-                    : 'tabler:paperclip'
-                }
-                width={14}
-                height={14}
-                className="text-primary shrink-0"
-              />
-              <span>{item.name}</span>
-              <button
-                type="button"
-                aria-label={t('delete')}
-                onClick={() => setFiles(prev => prev.filter(f => f.id !== item.id))}
-                className="text-desc hover:text-foreground"
-              >
-                <Icon icon="tabler:x" width={14} height={14} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {(showTags || activeHashPrefix !== null) && suggestedTags.length > 0 && (
-        <div className="keepmemo-tag-pills">
-          {suggestedTags.map(tag => (
-            <button
-              key={tag}
-              type="button"
-              className="keepmemo-tag-pill"
-              onMouseDown={e => e.preventDefault()}
-              onClick={() => applyTagPill(tag)}
-            >
-              #{tag}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="keepmemo-wechat-row">
-        <button
-          type="button"
-          className="keepmemo-wechat-mic"
-          aria-label={t('recording')}
-          title={t('recording')}
-          onClick={() => {
-            ShowAudioDialog(file => {
-              setFocused(true);
-              void uploadSingleFile(file);
-            });
+    <>
+      <div className="keepmemo-capture-bar" role="region" aria-label={t('write-memo')}>
+        <button type="button" className="keepmemo-capture-start"
+          aria-label={t('write-memo')}
+          onContextMenu={event => event.preventDefault()}
+          onPointerDown={event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            held.current = false;
+            cancelHold();
+            holdTimer.current = window.setTimeout(() => {
+              held.current = true;
+              record();
+            }, 500);
           }}
-        >
-          <Icon icon="tabler:microphone" width={20} height={20} />
+          onPointerUp={cancelHold} onPointerLeave={cancelHold} onPointerCancel={cancelHold}
+          onClick={event => {
+            if (!held.current || event.detail === 0) openComposer();
+            held.current = false;
+          }}>
+          <Icon icon="tabler:plus" width={22} />
+          <span className="truncate">{draft || t('memo-capture-hint')}</span>
         </button>
-
-        <div className="keepmemo-wechat-input-wrap">
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={text}
-            onFocus={() => setFocused(true)}
-            onChange={e => setText(e.target.value)}
-            onKeyDown={e => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                e.preventDefault();
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                void handleSubmit();
-              }
-            }}
-            placeholder={t('capture-placeholder', '现在的想法是...')}
-            aria-label={t('capture-placeholder', '现在的想法是...')}
-            className="keepmemo-wechat-textarea"
-          />
-        </div>
-
-        <button
-          type="button"
-          disabled={!canSend}
-          onClick={() => void handleSubmit()}
-          aria-label={t('save')}
-          className="keepmemo-wechat-send"
-        >
-          {sending || isUploading ? (
-            <Icon icon="eos-icons:three-dots-loading" width={20} height={20} />
-          ) : (
-            <Icon icon="tabler:send-2" width={19} height={19} />
-          )}
+        <button type="button" aria-label={t('recording')} onClick={record}>
+          <Icon icon="tabler:microphone" width={22} />
         </button>
       </div>
+      <Modal isOpen={open} isDismissable={!recording} placement="bottom" onClose={closeComposer} hideCloseButton
+        classNames={{ wrapper: 'keepmemo-capture-wrapper', backdrop: 'keepmemo-capture-backdrop' }}>
+        {recording ? (
+          <ModalContent className="keepmemo-voice-sheet" aria-label={t('recording')}>
+            <MyAudioRecorder onCancel={() => setRecording(false)} onComplete={file => {
+              setRecording(false);
+              setFocused(true);
+              void uploadSingleFile(file);
+            }} />
+          </ModalContent>
+        ) : (
+          <ModalContent className="keepmemo-capture-sheet" aria-label={t('write-memo')}>
+            <button type="button" className="keepmemo-sheet-grip" onClick={closeComposer} aria-label={t('collapse')} />
+            <textarea
+              ref={textareaRef}
+              autoFocus
+              readOnly={sending}
+              value={text}
+              onChange={e => setText(e.target.value)}
+              onKeyDown={e => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  if (!e.nativeEvent.isComposing && e.keyCode !== 229) void handleSubmit();
+                }
+              }}
+              placeholder={t('capture-placeholder')}
+              aria-label={t('capture-placeholder')}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.md"
+              className="hidden"
+              onChange={e => {
+                const picked = Array.from(e.target.files || []);
+                picked.forEach(file => void uploadSingleFile(file));
+                e.target.value = '';
+              }}
+            />
 
-      {showTools && (
-        <div className="keepmemo-wechat-tools">
-          <button
-            type="button"
-            className="keepmemo-wechat-tool-btn"
-            aria-pressed={showTags}
-            aria-label={t('tags')}
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => setShowTags(v => !v)}
-          >
-            <Icon icon="tabler:hash" width={19} height={19} />
-          </button>
-          <button
-            type="button"
-            className="keepmemo-wechat-tool-btn"
-            aria-label={t('upload-file')}
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Icon icon="tabler:photo" width={19} height={19} />
-          </button>
-          <button
-            type="button"
-            className="keepmemo-wechat-tool-btn"
-            aria-label="List"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => {
-              const prefix = text && !text.endsWith('\n') ? '\n- ' : '- ';
-              insertAtCursor(prefix);
-            }}
-          >
-            <Icon icon="tabler:list" width={19} height={19} />
-          </button>
-          <button
-            type="button"
-            className="keepmemo-wechat-tool-btn"
-            aria-label={t('todo')}
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => {
-              const prefix = text && !text.endsWith('\n') ? '\n- [ ] ' : '- [ ] ';
-              insertAtCursor(prefix);
-            }}
-          >
-            <Icon icon="tabler:checkbox" width={19} height={19} />
-          </button>
-          <button
-            type="button"
-            className="keepmemo-wechat-tool-btn"
-            aria-label="Bold"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => insertAtCursor('****', 2)}
-          >
-            <Icon icon="tabler:bold" width={18} height={18} />
-          </button>
-        </div>
-      )}
-    </div>
+            {files.length > 0 && (
+              <div className="keepmemo-capture-attachments">
+                {files.map(item => (
+                  <div key={item.id} className="keepmemo-capture-chip">
+                    <Icon
+                      icon={
+                        item.uploading
+                          ? 'svg-spinners:180-ring-with-bg'
+                          : item.type.startsWith('audio/')
+                          ? 'tabler:microphone'
+                          : 'tabler:paperclip'
+                      }
+                      width={14}
+                      height={14}
+                      className="text-primary shrink-0"
+                    />
+                    <span>{item.name}</span>
+                    <button
+                      type="button"
+                      disabled={sending}
+                    aria-label={t('delete')}
+                      onClick={() => setFiles(prev => prev.filter(f => f.id !== item.id))}
+                      className="text-desc hover:text-foreground"
+                    >
+                      <Icon icon="tabler:x" width={14} height={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(showTags || activeHashPrefix !== null) && suggestedTags.length > 0 && (
+              <div className="keepmemo-tag-pills">
+                {suggestedTags.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    disabled={sending}
+                    className="keepmemo-tag-pill"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => applyTagPill(tag)}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="keepmemo-capture-tools" onMouseDown={e => e.preventDefault()}>
+              {tools.map(({ icon, label, action }) => (
+                <button key={icon} type="button" disabled={sending} aria-label={label} onClick={action}
+                  aria-pressed={icon === 'hash' ? showTags : undefined}>
+                  <Icon icon={'tabler:' + icon} width={21} height={21} />
+                </button>
+              ))}
+              <button type="button" className="keepmemo-capture-mic" disabled={sending} aria-label={t('recording')} onClick={record}>
+                <Icon icon="tabler:microphone" width={20} />
+              </button>
+              <button type="button" className="keepmemo-capture-send" disabled={!canSend}
+                onClick={() => void handleSubmit()} aria-label={t('save')}>
+                <Icon icon={sending || isUploading ? 'eos-icons:three-dots-loading' : 'tabler:send-2'} width={21} />
+              </button>
+            </div>
+          </ModalContent>
+        )}
+      </Modal>
+    </>
   );
 });

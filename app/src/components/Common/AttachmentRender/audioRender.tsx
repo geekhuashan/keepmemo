@@ -10,6 +10,8 @@ import { observer } from 'mobx-react-lite';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
+import { downloadFromLink } from '@/lib/tauriHelper';
+import { ToastPlugin } from '@/store/module/Toast/Toast';
 import { getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
 
 interface AudioMetadata {
@@ -26,6 +28,71 @@ interface Props {
 }
 
 const INITIAL_DISPLAY_COUNT = 3;
+
+const formatTime = (seconds: number): string => {
+  // Handle invalid input
+  if (!isFinite(seconds) || isNaN(seconds)) {
+    return "0:00";
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = Math.floor(seconds % 60);
+  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+};
+
+
+// Keep the player mounted when attachment metadata changes in the parent.
+const VoiceMessageRender = observer(({ file, files, preview, label }: Props & { file: FileType; label: string }) => {
+  const { t } = useTranslation();
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [length, setLength] = useState(0);
+  const duration = length || Number(file.metadata?.audioDurationSeconds) || 0;
+  const url = file.preview ? getBlinkoFileUrl(file.preview, { token: RootStore.Get(UserStore).token }) : undefined;
+  const toggle = async () => {
+    const player = audio.current;
+    if (!player) return;
+    if (!player.paused) return player.pause();
+    try {
+      await player.play();
+    } catch {
+      RootStore.Get(ToastPlugin).error(t('operation-failed'));
+    }
+  };
+
+  return (
+    <div className="keepmemo-audio-bubble group" onClick={event => event.stopPropagation()}>
+      <audio ref={audio} src={url} preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={event => setElapsed(event.currentTarget.currentTime)}
+        onDurationChange={event => {
+          const seconds = event.currentTarget.duration;
+          setLength(Number.isFinite(seconds) ? seconds : 0);
+        }}
+        onEnded={() => setElapsed(0)}
+      />
+      <button type="button" disabled={!url} onClick={toggle} aria-label={t(playing ? 'memo-pause-playback' : 'memo-play')}>
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+          {playing ? <path d="M3 2h4v14H3zm8 0h4v14h-4z" /> : <path d="M3 2a1 1 0 0 1 1.5-.9L16 8.2a1 1 0 0 1 0 1.6L4.5 16.9A1 1 0 0 1 3 16Z" />}
+        </svg>
+      </button>
+      <input type="range" min="0" max={duration} step="0.1" value={elapsed} disabled={!duration}
+        style={{ '--progress': (duration ? Math.min(elapsed / duration, 1) * 100 : 0) + '%' } as React.CSSProperties}
+        aria-label={t('memo-playhead')} aria-valuetext={formatTime(elapsed)}
+        onChange={event => {
+          if (audio.current) audio.current.currentTime = event.target.valueAsNumber;
+          setElapsed(event.target.valueAsNumber);
+        }} />
+      <time>{elapsed ? formatTime(elapsed) : label || formatTime(duration)}</time>
+      {preview ? (
+        <button type="button" aria-label={t('download')} onClick={() => downloadFromLink(file.uploadPromise?.value || file.preview)}>
+          <Icon icon="tabler:download" width={17} height={17} />
+        </button>
+      ) : <DeleteIcon files={files} className="!static !block" file={file} />}
+    </div>
+  );
+});
 
 export const AudioRender = observer(({ files, preview = false }: Props) => {
   const [audioMetadata, setAudioMetadata] = useState<Record<string, AudioMetadata>>({});
@@ -53,8 +120,8 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
 
   useEffect(() => {
     files?.filter(i => i.previewType === 'audio').forEach(file => {
-      // Get metadata for all audio files (for music info)
-      getMetadata(file);
+      // Voice notes already carry recording metadata.
+      if (!isUserVoiceRecording(file)) getMetadata(file);
 
       // Set initial duration from metadata or file properties
       const fileDuration = getDuration(file);
@@ -91,20 +158,10 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
     });
   };
 
-  const formatTime = (seconds: number): string => {
-    // Handle invalid input
-    if (!isFinite(seconds) || isNaN(seconds)) {
-      return "0:00";
-    }
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = Math.floor(seconds % 60);
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  };
-
   // Get duration from metadata first, then fallback to other sources
   const getDuration = (file: FileType): string => {
     // Priority 1: Check attachment metadata with duration (from database)
-    const attachmentMetadata = (file as any).metadata;
+    const attachmentMetadata = file.metadata;
     if (attachmentMetadata?.audioDuration) {
       return attachmentMetadata.audioDuration;
     }
@@ -135,7 +192,7 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
     // Check file properties for user voice recording flag
     const fileProperty = (file as any).isUserVoiceRecording;
     // Check attachment metadata for user voice recording flag
-    const attachmentMetadata = (file as any).metadata;
+    const attachmentMetadata = file.metadata;
     // Check file name pattern for user recordings
     const isRecordingFile = file.name.startsWith('my_recording_');
 
@@ -227,224 +284,6 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
     return 'bg-cover bg-center relative overflow-hidden hover:bg-opacity-90';
   };
 
-  // Voice message component (Telegram-style) with independent audio
-  const VoiceMessageRender = ({ file }: { file: FileType }) => {
-    const fileDuration = getDuration(file);
-    const [isVoicePlaying, setIsVoicePlaying] = useState(false);
-    const [voiceCurrentTime, setVoiceCurrentTime] = useState(0);
-    const [voiceProgress, setVoiceProgress] = useState(0);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const animationFrameRef = useRef<number | null>(null);
-
-    // Initialize independent audio element for this voice message
-    useEffect(() => {
-      if (!audioRef.current) {
-        audioRef.current = new Audio();
-
-        // Use file preview and construct proper URL like music manager does
-        if (file.preview) {
-          const audioUrl = getBlinkoFileUrl(file.preview, {
-            token: RootStore.Get(UserStore).tokenData?.value?.token,
-          });
-
-          audioRef.current.src = audioUrl;
-
-          // Add error handling for audio loading
-          audioRef.current.addEventListener('error', (e) => {
-            console.error('Audio loading error:', e, 'Source:', audioRef.current?.src);
-          });
-        } else {
-          console.error('No audio preview available for file:', file);
-        }
-
-        audioRef.current.addEventListener('ended', handleVoiceEnded);
-        audioRef.current.addEventListener('timeupdate', updateVoiceProgress);
-      }
-
-      return () => {
-        if (animationFrameRef.current) {
-          cancelAnimationFrame(animationFrameRef.current);
-        }
-        if (audioRef.current) {
-          audioRef.current.removeEventListener('ended', handleVoiceEnded);
-          audioRef.current.removeEventListener('timeupdate', updateVoiceProgress);
-          audioRef.current.removeEventListener('error', () => {});
-          audioRef.current.removeEventListener('canplaythrough', () => {});
-          audioRef.current.pause();
-          audioRef.current = null;
-        }
-      };
-    }, [file.preview]);
-
-    const updateVoiceProgress = () => {
-      if (!audioRef.current) return;
-
-      const current = audioRef.current.currentTime;
-      let duration = audioRef.current.duration;
-
-      // If audio duration is not available, try to get it from metadata
-      if (!duration || !isFinite(duration)) {
-        const metadataDuration = (file as any).metadata?.audioDurationSeconds;
-        if (metadataDuration) {
-          duration = metadataDuration;
-        }
-      }
-
-      setVoiceCurrentTime(current);
-      if (duration && isFinite(duration) && duration > 0) {
-        setVoiceProgress((current / duration) * 100);
-      }
-    };
-
-    const handleVoiceEnded = () => {
-      setIsVoicePlaying(false);
-      setVoiceCurrentTime(0);
-      setVoiceProgress(0);
-    };
-
-    const toggleVoicePlay = async () => {
-      if (!audioRef.current) return;
-
-      try {
-        if (isVoicePlaying) {
-          audioRef.current.pause();
-          setIsVoicePlaying(false);
-        } else {
-          // Check if audio source is valid before playing
-          if (!audioRef.current.src || audioRef.current.src === window.location.href) {
-            console.error('Invalid audio source:', audioRef.current.src);
-            return;
-          }
-
-          // Load the audio if not already loaded
-          if (audioRef.current.readyState < 2) {
-            audioRef.current.load();
-            await new Promise((resolve, reject) => {
-              const onCanPlay = () => {
-                audioRef.current?.removeEventListener('canplay', onCanPlay);
-                audioRef.current?.removeEventListener('error', onError);
-                resolve(null);
-              };
-              const onError = (e: Event) => {
-                audioRef.current?.removeEventListener('canplay', onCanPlay);
-                audioRef.current?.removeEventListener('error', onError);
-                reject(e);
-              };
-              audioRef.current?.addEventListener('canplay', onCanPlay);
-              audioRef.current?.addEventListener('error', onError);
-            });
-          }
-
-          await audioRef.current.play();
-          setIsVoicePlaying(true);
-        }
-      } catch (error) {
-        console.error('Voice playback error:', error);
-        setIsVoicePlaying(false);
-      }
-    };
-
-    const handleVoiceProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!audioRef.current) return;
-
-      // Get the waveform container
-      const waveformContainer = e.currentTarget;
-      const rect = waveformContainer.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const percentage = Math.max(0, Math.min(1, x / rect.width));
-
-      let duration = audioRef.current.duration;
-
-      // If audio duration is not available, try to get it from metadata
-      if (!duration || !isFinite(duration)) {
-        const metadataDuration = (file as any).metadata?.audioDurationSeconds;
-        if (metadataDuration) {
-          duration = metadataDuration;
-        }
-      }
-
-      if (duration && isFinite(duration) && duration > 0) {
-        audioRef.current.currentTime = duration * percentage;
-      }
-    };
-
-    return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.2 }}
-        className="group"
-      >
-        <div
-          className="keepmemo-audio-bubble flex items-center gap-3 p-3 bg-blue-500/10 hover:bg-blue-500/20 rounded-2xl cursor-pointer transition-all duration-200 max-w-xs"
-          onClick={toggleVoicePlay}
-        >
-          {/* Play button */}
-          <div className="relative min-w-[40px] h-[40px] bg-blue-500 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-600 transition-colors">
-            <Icon
-              icon={isVoicePlaying ? "ph:pause-fill" : "ph:play-fill"}
-              className="w-5 h-5 text-white ml-0.5"
-            />
-          </div>
-
-          {/* Waveform as progress visualization */}
-          <div
-            className="flex items-center gap-1 flex-1 min-w-0 cursor-pointer"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleVoiceProgressClick(e);
-            }}
-          >
-            {[...Array(20)].map((_, i) => {
-              const progress = voiceProgress / 100;
-              const barProgress = (i + 0.5) / 20; // Center the bar's progress point
-              const isPlayed = barProgress <= progress;
-
-              return (
-                <div
-                  key={i}
-                  className={`w-1 rounded-full transition-all duration-200 ${
-                    isPlayed
-                      ? 'bg-blue-500 shadow-sm'
-                      : 'bg-blue-300/60 hover:bg-blue-300/80'
-                  }`}
-                  style={{
-                    height: `${12 + Math.sin(i * 0.5) * 4}px`,
-                    animation: isVoicePlaying && isPlayed ? `pulse 1.5s ease-in-out infinite ${i * 50}ms` : 'none',
-                    transform: isPlayed ? 'scaleY(1.1)' : 'scaleY(1)'
-                  }}
-                />
-              );
-            })}
-          </div>
-
-          {/* Duration */}
-          <div className="text-xs text-gray-600 dark:text-gray-400 font-medium min-w-[35px] text-right">
-            {isVoicePlaying && voiceCurrentTime > 0
-              ? formatTime(voiceCurrentTime)
-              : fileDuration || "0:00"
-            }
-          </div>
-
-          {/* Delete button for voice messages */}
-          {!preview && (
-            <DeleteIcon
-              files={files}
-              className="ml-1 group-hover:opacity-100 opacity-0 transition-opacity text-gray-400 hover:text-red-500"
-              file={file}
-            />
-          )}
-          {preview && (
-            <DownloadIcon
-              className="ml-1 text-gray-400 hover:text-blue-500"
-              file={file}
-            />
-          )}
-        </div>
-      </motion.div>
-    );
-  };
-
   const audioFiles = files?.filter(i => i.previewType === 'audio') || [];
 
   return (
@@ -466,7 +305,7 @@ export const AudioRender = observer(({ files, preview = false }: Props) => {
                 }}
               >
                 {isVoiceMessage ? (
-                  <VoiceMessageRender file={file} />
+                  <VoiceMessageRender file={file} files={files} preview={preview} label={getDuration(file)} />
                 ) : (
                 <div className={`keepmemo-audio-track group relative flex items-center gap-3 p-2 md:p-3 cursor-pointer !transition-all rounded-xl ${getBackgroundStyle(metadata?.coverUrl)}`}>
                   {metadata?.coverUrl && (
