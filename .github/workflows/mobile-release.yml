@@ -31,6 +31,15 @@ on:
         required: false
         type: boolean
         default: false
+      android_signed:
+        description: 'Optional offline signatures for public builds (run-id:apk-blob:aab-blob). Android only.'
+        required: false
+        type: string
+        default: ''
+      android_upgrade_check:
+        description: 'Test installation from the previous Android release on an ephemeral emulator'
+        type: boolean
+        default: false
       ios_upload_testflight:
         description: 'Upload signed iOS .ipa directly to TestFlight'
         required: false
@@ -51,7 +60,7 @@ permissions:
 
 jobs:
   build-android:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android')
+    if: github.ref == 'refs/heads/main' && !inputs.android_signed && (github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -153,11 +162,16 @@ jobs:
 
   sign-android:
     needs: build-android
-    if: github.ref == 'refs/heads/main' && !inputs.android_unsigned
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' && !inputs.android_unsigned &&
+      (needs.build-android.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.platform == 'android' && inputs.android_signed != ''))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
+      SOURCE_SHA: ${{ github.sha }}
       TAG: ${{ needs.build-android.outputs.tag }}
       VERSION: ${{ needs.build-android.outputs.version }}
       CODE: ${{ needs.build-android.outputs.code }}
@@ -166,19 +180,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          fetch-depth: 0
+
+      - name: Verify offline signatures and compare with the original CI build
+        if: inputs.android_signed != ''
+        env:
+          SIGNED_BUILD: ${{ inputs.android_signed }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verify_offline_android.py
 
       - uses: actions/download-artifact@v4
+        if: inputs.android_signed == ''
         with:
           name: keepmemo-unsigned-${{ needs.build-android.outputs.tag }}-${{ needs.build-android.outputs.code }}
           path: unsigned-android
 
       - name: Sign APK and AAB with the pinned release identity and verify both
+        if: inputs.android_signed == ''
         env:
           ANDROID_RELEASE_SIGNING: ${{ secrets.ANDROID_RELEASE_SIGNING }}
         run: |
           python3 .github/scripts/android_release.py sign --tag "$TAG" --version "$VERSION" --code "$CODE"
-          (cd release-android && sha256sum --check "keepmemo-$TAG-SHA256SUMS.txt")
+
+      - name: Check release file digests
+        run: cd release-android && sha256sum --check "keepmemo-$TAG-SHA256SUMS.txt"
+
+      - name: Test Android upgrade on an isolated emulator
+        if: inputs.android_upgrade_check
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash .github/scripts/android_upgrade_check.sh
 
       - name: Upload verified Android artifacts
         uses: actions/upload-artifact@v4
@@ -196,13 +230,20 @@ jobs:
           set -euo pipefail
           # Never replace a published tag or publish a stale run after another push.
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          gh release create "$TAG" release-android/* --target "$GITHUB_SHA" --latest \
+          gh release create "$TAG" release-android/* --target "$SOURCE_SHA" --latest \
             --title "KeepMemo $TAG (Android APK)" --generate-notes --notes-start-tag "$PREVIOUS" \
             --notes "Android $VERSION ($CODE) · ARM64 · Android 7.0+
-          从 v0.1.5 起可直接覆盖升级。安装 v0.1.4 及更早调试签名版本的用户，请先同步笔记并备份本地草稿和附件，再卸载旧版并安装新版。"
+
+          [下载 APK](https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/keepmemo-$TAG-android.apk) · 版本号 $CODE
+
+          从 v0.1.5 开始，后续使用固定证书的更高版本可直接覆盖安装。
+
+          **旧版用户请先备份。** v0.1.4 和更早版本使用调试签名。请确认笔记已同步，另行备份草稿、录音和未上传的附件，再卸载旧版并安装新版。
+
+          If upgrading from v0.1.4 or earlier, verify your sync and back up local data before uninstalling the old build. Future releases with this certificate support in-place updates."
 
   build-ios:
-    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'ios'
+    if: github.event_name == 'push' || (!inputs.android_signed && (inputs.platform == 'both' || inputs.platform == 'ios'))
     runs-on: macos-latest
     steps:
       - name: Checkout repository

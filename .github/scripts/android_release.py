@@ -106,7 +106,7 @@ def verify_previous(apk, tag):
     return version, code
 
 
-def prepare(_args):
+def plan():
     previous = latest_tag(run("git", "tag", "--list", "v0.1.*").splitlines())
     tag = next_tag(previous, os.environ.get("REQUESTED_TAG", "").strip())
     with tempfile.TemporaryDirectory() as temp:
@@ -117,6 +117,12 @@ def prepare(_args):
     conf = json.loads(CONFIG.read_text())
     require(conf["identifier"] == APP_ID, "Unexpected Tauri identifier")
     version, code = next_version(conf["version"], version, code)
+    return previous, tag, version, code
+
+
+def prepare(_args):
+    previous, tag, version, code = plan()
+    conf = json.loads(CONFIG.read_text())
     # Tauri regenerates tauri.properties, so set its source configuration instead.
     conf["version"] = version
     conf.setdefault("bundle", {}).setdefault("android", {})["versionCode"] = code
@@ -166,6 +172,12 @@ def verify(apk, aab, version, code):
     print(f"Verified {APP_ID} {version} ({code}), certificate SHA-256 {SIGNER}")
 
 
+def checksums(apk, aab, tag):
+    sums = apk.parent / f"keepmemo-{tag}-SHA256SUMS.txt"
+    sums.write_text("".join(f"{sha(path)}  {path.name}\n" for path in (aab, apk)))
+    return sums
+
+
 def sign(args):
     require(TAG.fullmatch(args.tag) and int(TAG.fullmatch(args.tag)[1]) > 4, "Invalid release tag")
     require(version_number(args.version) <= args.code <= MAX_CODE, "Invalid versionCode")
@@ -186,8 +198,7 @@ def sign(args):
             "SIGN_PASSWORD", "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", "-signedjar",
             aab, args.source / "keepmemo.aab", "keepmemo", env=env)
         verify(apk, aab, args.version, args.code)
-        sums = work / f"{name}-SHA256SUMS.txt"
-        sums.write_text("".join(f"{sha(path)}  {path.name}\n" for path in (aab, apk)))
+        sums = checksums(apk, aab, args.tag)
         args.dest.mkdir(parents=True, exist_ok=True)
         for asset in (apk, aab, sums):
             shutil.copyfile(asset, args.dest / asset.name)

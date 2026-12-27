@@ -3,9 +3,11 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import android_release as release
+from verify_offline_android import check_payload
 
 
 class ReleaseChecks(unittest.TestCase):
@@ -26,6 +28,23 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(built["bundle"]["iOS"]["minimumSystemVersion"], "15.0")
             self.assertEqual(out.read_text().splitlines(), [
                 "tag=v0.1.5", "version=1.8.11", "code=1008011", "previous=v0.1.4"])
+
+    def test_offline_signature_must_cover_unmodified_build_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original, signed = Path(tmp) / "new.aab", Path(tmp) / "signed.aab"
+            with zipfile.ZipFile(original, "w") as f:
+                f.writestr("classes.dex", b"release")
+            for payload, extra in [(b"release", False), (b"different", False), (b"release", True)]:
+                with zipfile.ZipFile(signed, "w") as f:
+                    f.writestr("classes.dex", payload)
+                    f.writestr("META-INF/KEEPMEMO.SF", b"signature")
+                    if extra:
+                        f.writestr("extra", b"data")
+                if payload == b"release" and not extra:
+                    check_payload(original, signed)
+                else:
+                    with self.assertRaises(SystemExit):
+                        check_payload(original, signed)
 
     def test_updates_continue_when_the_web_version_does_not_change(self):
         first = release.next_version("1.8.10", "1.8.10", 1008010)

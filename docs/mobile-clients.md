@@ -46,6 +46,10 @@ python3 .github/scripts/android_release.py sign \
   --tag v0.1.5 --version 1.8.11 --code 1008011
 ```
 
+离线签名完成后，可将两个已签名的公开安装包作为 Git blob 暂存到本仓库，切勿上传密钥或密码。在原构建产物过期前，再次手动运行 Android 流程，关闭 `android_unsigned`，将 `android_signed` 设为 `构建运行ID:APK的blob标识:AAB的blob标识`。流程会逐项比较原始产物和签名文件，核对证书、版本和来源提交。仅当 `release_tag` 非空时才会发布。
+
+勾选 `android_upgrade_check` 可在独立的 Android 11 模拟器上从上一版试装。首次迁移时，检查系统是否拒绝调试签名的覆盖安装，再验证全新安装。后续检查覆盖安装前后的应用 UID、首次安装时间和应用私有文件是否保持不变。
+
 #### 密钥备份与恢复
 
 请将加密的 .p12 和密码分别保存到安全的位置。GitHub Secret 无法导出，不能代替备份。丢失原始密钥会导致已安装的用户无法直接更新。不要把密钥库、密码、配置页或 Secret 内容提交到仓库或发布为附件。
