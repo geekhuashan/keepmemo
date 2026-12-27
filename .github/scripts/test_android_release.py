@@ -52,6 +52,16 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.latest_tag([])
 
+    def test_same_key_in_multiple_apk_schemes_is_one_identity(self):
+        block = "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----"
+        legacy = "Signer #1\n" + block
+        recent = "V2 Signer:\n" + block + "\nV3 Signer:\n" + block
+        self.assertEqual(release.signer_fingerprint(legacy), release.signer_fingerprint(recent))
+        with self.assertRaises(SystemExit):
+            release.signer_fingerprint(legacy + block.replace("AQID", "AQIE"))
+        with self.assertRaises(SystemExit):
+            release.signer_fingerprint("")
+
     def test_rejects_changed_certificate_and_modified_legacy_apk(self):
         with tempfile.TemporaryDirectory() as tmp:
             apk = Path(tmp) / "wrong.apk"

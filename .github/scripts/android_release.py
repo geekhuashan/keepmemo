@@ -78,15 +78,23 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def signer_fingerprint(output):
+    # Build Tools 37 prints each signing scheme, older versions print "Signer #1".
+    # Compare the verified DER certificates, independent of SDK headings and locale.
+    blocks = re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", output, re.S)
+    certs = {base64.b64decode("".join(block.split()), validate=True) for block in blocks}
+    require(len(certs) == 1 and all(certs), "Expected a single signing identity")
+    return hashlib.sha256(certs.pop()).hexdigest()
+
+
 def apk_info(apk):
-    verified = run(tool("apksigner"), "verify", "--print-certs", apk)
-    certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", verified, re.M)
-    require(len(certs) == 1, "Expected exactly one valid APK signer")
+    verified = run(tool("apksigner"), "verify", "--print-certs-pem", apk)
+    signer = signer_fingerprint(verified)
     output = run(tool("aapt"), "dump", "badging", apk)
     attrs = dict(re.findall(r"(\w+)='([^']*)'", output.splitlines()[0]))
     require(attrs["name"] == APP_ID and "application-debuggable" not in output,
             "Unexpected application ID or debuggable APK")
-    return attrs["versionName"], int(attrs["versionCode"]), certs[0].lower()
+    return attrs["versionName"], int(attrs["versionCode"]), signer
 
 
 def verify_previous(apk, tag):
@@ -150,10 +158,8 @@ def verify(apk, aab, version, code):
     require(apk_info(apk) == (version, code, SIGNER), "APK version or release signer mismatch")
     run(tool("zipalign"), "-c", "4", apk)
     run("jarsigner", "-verify", aab)
-    certificate_info = run("keytool", "-J-Duser.language=en", "-printcert", "-jarfile", aab)
-    fingerprints = re.findall(r"SHA256:\s*([A-Fa-f0-9:]+)", certificate_info)
-    require(len(fingerprints) == 1 and fingerprints[0].replace(":", "").lower() == SIGNER,
-            "AAB signer mismatch")
+    certificate_info = run("keytool", "-printcert", "-rfc", "-jarfile", aab)
+    require(signer_fingerprint(certificate_info) == SIGNER, "AAB signer mismatch")
     with zipfile.ZipFile(aab) as archive:
         require(archive.testzip() is None and "base/manifest/AndroidManifest.xml" in archive.namelist(),
                 "Broken Android App Bundle")
