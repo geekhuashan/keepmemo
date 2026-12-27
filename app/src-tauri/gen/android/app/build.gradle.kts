@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -29,9 +28,8 @@ android {
     signingConfigs {
         if (releaseKeystoreFile.exists()) {
             create("release") {
-            val keystorePropertiesFile = rootProject.file("keystore.properties")
-            val keystoreProperties = Properties()
-                keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                val keystoreProperties = Properties()
+                releaseKeystoreFile.inputStream().use { keystoreProperties.load(it) }
 
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword", keystoreProperties.getProperty("password"))
@@ -53,11 +51,8 @@ android {
             }
         }
         getByName("release") {
-            signingConfig = if (releaseKeystoreFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // CI signs in an isolated job. Never substitute a machine's debug key.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
