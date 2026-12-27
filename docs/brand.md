@@ -1,28 +1,33 @@
 # KeepMemo 品牌说明
 
-## 名称
+英文产品名为 KeepMemo，中文显示名为「先记着」，仓库名为 `keepmemo`。英文定位语为 *Capture first. Let it flow.*
 
-- 英文产品名：KeepMemo
-- 中文显示名：先记着
-- 仓库名：`keepmemo`（GitHub 仓库名，产品名为 KeepMemo）
-- 定位语：`Capture first. Let it flow.`
+## 标志
 
-## Logo
+白色便签叠在深绿便签后面，前面的三笔 K 取自 KeepMemo 的首字母。缩小图标时仍需保留便签的错位、三笔之间的留白和薄荷绿底。小图标中不加文字。
 
-Logo 使用 KeepMemo 首字母 K 的简化标志。浅雾白的竖笔和下笔构成稳定的主体，浮墨薄荷绿的上笔像刚刚落下的一笔手写记录，末端的小弧线和圆点保留“想到就先记下来”的轻快感，并与界面主色调统一。
+![KeepMemo](../app/public/logo.svg)
 
-主要资源位于：
+| 用途 | 色值 |
+| --- | --- |
+| 背景和 K 的竖笔 | `#B3FBC0` |
+| 前面的便签和深色字标 | `#013D25` |
+| 后面的便签和 K 的上笔 | `#FFFFFF` |
+| K 的下笔 | `#0DD557` |
 
-- `app/public/logo.svg`
-- `app/public/logo.png`
-- `app/public/favicon.svg`
-- `app/public/icons/`
-- `app/src-tauri/icons/`
+## 使用与更新
 
-## 颜色
+- 应用、网页和启动画面共用 [主图标](../app/public/logo.svg)。带文字的横版组合使用 [深色字](../app/public/logo-dark-title.png) 或 [白色字](../app/public/logo-light-title.png)。
+- iOS 桌面图标使用铺满画布的不透明底色，圆角由系统绘制。启动图与网页首帧都用 64 点的圆角标志。
+- Android 自适应图标的图案放在 108 dp 画布中央直径 66 dp 的安全区内。单色图标把 K 和便签间隙镂空，颜色由系统提供。
+- PWA 的普通图标使用圆角版本，`maskable` 图标使用独立的无圆角文件，图案保持在画布中央直径 80% 的安全区内。
 
-- 松林深绿底：`#173529`
-- 雾白纸色：`#F6F8F6`
-- 浮墨手写绿：`#57CB9B`（界面强调绿 `#16875F`）
+修改 `app/public/logo.svg` 时请保留 400 × 400 的画布和 `tile`、`notes`、`front`、`letter` 元素。英文文字轮廓位于 `app/scripts/wordmark.svg`。安装工作区依赖后，在仓库根目录执行以下命令，连同生成的文件一并提交。
 
-Logo 不在小尺寸图标中放置文字，方便在浏览器标签页、移动端桌面和 README 中保持识别度。
+```sh
+cd app
+bun run icon
+bun run icon:check
+```
+
+脚本会同步 Web、桌面端、iOS 和 Android 图标。只做核对时运行 `bun run icon:check`，该命令不会改写项目文件。

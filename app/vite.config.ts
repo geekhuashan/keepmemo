@@ -23,7 +23,7 @@ export default defineConfig({
         },
         // Auto update service worker when new version is available
         registerType: 'autoUpdate',
-        includeAssets: ['icons/Square*.png', 'logo.png', 'logo.svg', 'favicon.svg'],
+        includeAssets: ['icons/*.png', 'logo.png', 'logo.svg', 'favicon.svg', 'favicon.ico'],
         manifest: JSON.parse(readFileSync(path.resolve(__dirname, 'public/manifest.json'), 'utf8')),
         workbox: {
           // Maximum file size to cache (10MB)

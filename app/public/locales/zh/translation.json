@@ -44,6 +44,7 @@
   "agent-short": "助手",
   "annotate-memo": "批注",
   "share-card": "分享卡片",
+  "share-card-credit": "记录于先记着 KeepMemo · {{charCount}} 字",
   "hide-tags": "隐藏标签",
   "copy-image": "复制图片",
   "download-image": "保存图片",

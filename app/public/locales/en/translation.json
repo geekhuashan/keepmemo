@@ -45,6 +45,7 @@
   "agent-short": "Agent",
   "annotate-memo": "Annotate",
   "share-card": "Share card",
+  "share-card-credit": "Saved in KeepMemo · {{charCount}} characters",
   "hide-tags": "Hide tags",
   "copy-image": "Copy image",
   "download-image": "Save image",

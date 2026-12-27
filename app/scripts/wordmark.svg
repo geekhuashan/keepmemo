@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="596" height="108" viewBox="0 0 596 108">
+  <title>KeepMemo</title>
+  <g fill="none" stroke="currentColor" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M9 11V80 M57 11L12 57 M32 38L59 80"/>
+    <path id="e" d="M79 57H121C122 42 114 31 100 31C85 31 77 42 77 56S86 81 101 81C108 81 114 79 119 75"/>
+    <use href="#e" x="66"/>
+    <path transform="translate(10 0)" d="M201 32V100 M201 56C201 42 209 31 224 31C237 31 246 42 246 56S237 81 224 81C210 81 201 70 201 56Z"/>
+    <path transform="translate(14 0)" d="M268 80V11H270L301 64L332 11H334V80"/>
+    <use href="#e" x="296"/>
+    <path transform="translate(24 0)" d="M417 80V32 M417 53C417 39 425 31 436 31S454 37 454 51V80 M454 53C454 39 463 31 474 31S491 38 491 51V80"/>
+    <ellipse cx="563" cy="56" rx="24" ry="25"/>
+  </g>
+</svg>

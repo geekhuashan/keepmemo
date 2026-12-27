@@ -1,6 +1,13 @@
-<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="7" y="7" width="50" height="50" rx="17" fill="#ED8054"/>
-  <path d="M19 47.5L22.5 37.5H43C45.7614 37.5 48 35.2614 48 32.5V24C48 21.2386 45.7614 19 43 19H21C18.2386 19 16 21.2386 16 24V39.5C16 42.2614 18.2386 44.5 21 44.5H20L19 47.5Z" fill="#FFF7F2"/>
-  <circle cx="27" cy="31.5" r="3" fill="#ED8054"/>
-  <circle cx="37" cy="31.5" r="3" fill="#ED8054"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 400 400">
+  <title>KeepMemo</title>
+  <rect id="tile" width="400" height="400" rx="90" fill="#B3FBC0"/>
+  <g id="notes">
+    <rect x="39" y="56" width="264" height="234" rx="34" fill="#FFFFFF" transform="rotate(-10 171 173)"/>
+    <rect id="front" x="65" y="90" width="296" height="258" rx="43" fill="#013D25" transform="rotate(-10.5 213 219)"/>
+    <g id="letter" fill="none" stroke-linecap="round">
+      <path d="M150 166L152 286" stroke="#B3FBC0" stroke-width="55"/>
+      <path d="M213 201L269 143" stroke="#FFFFFF" stroke-width="52"/>
+      <path d="M227 257L281 290" stroke="#0DD557" stroke-width="52"/>
+    </g>
+  </g>
 </svg>

@@ -155,6 +155,7 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
   const [showQr, setShowQr] = useState(true);
   const [dataUrl, setDataUrl] = useState<string>('');
   const [blobData, setBlobData] = useState<Blob | null>(null);
+  const [mark, setMark] = useState<HTMLImageElement | null>();
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
   const rawContent = note?.content || '';
@@ -177,6 +178,8 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
   }, []);
 
   useEffect(() => {
+    // Render with the local mark, or fall back to text if the asset is unavailable.
+    if (mark === undefined) return;
     const palette = THEMES[themeKey];
     const scale = 2.6;
     const width = 540;
@@ -244,7 +247,7 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Flomo emerald accent bar + timestamp
+    // Accent bar and timestamp
     const innerX = cardX + cardPadX;
     let cursorY = cardY + cardPadTop;
     drawRoundedRect(ctx, innerX, cursorY, 22, 4, 2);
@@ -296,14 +299,18 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
     ctx.lineWidth = 0.8;
     ctx.stroke();
 
+    const markSize = showQr ? 34 : 19;
+    const labelX = mark ? innerX + markSize + 9 : innerX;
+    const labelWidth = innerX + contentWidth - labelX - (showQr ? 58 : 0);
+    if (mark) ctx.drawImage(mark, innerX, dividerY + (showQr ? 14 : 9), markSize, markSize);
     if (showQr) {
       ctx.font = `600 13px ${fontStack}`;
       ctx.fillStyle = palette.ink;
-      ctx.fillText(`@${authorName}`, innerX, dividerY + 14);
+      ctx.fillText(`@${authorName}`, labelX, dividerY + 14, labelWidth);
 
       ctx.font = `400 11.5px ${fontStack}`;
       ctx.fillStyle = palette.muted;
-      ctx.fillText(`记录于 先记着 KeepMemo · ${charCount} 字`, innerX, dividerY + 34);
+      ctx.fillText(t('share-card-credit', { charCount, defaultValue: 'KeepMemo' }), labelX, dividerY + 34, labelWidth);
 
       const qrCanvas = qrWrapRef.current?.querySelector('canvas');
       if (qrCanvas) {
@@ -318,12 +325,14 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
     } else {
       ctx.font = `500 12px ${fontStack}`;
       ctx.fillStyle = palette.muted;
-      ctx.fillText(`@${authorName} · 先记着 KeepMemo`, innerX, dividerY + 12);
+      ctx.fillText(`@${authorName} · KeepMemo`, labelX, dividerY + 12, labelWidth);
     }
 
     setDataUrl(canvas.toDataURL('image/png'));
-    canvas.toBlob(blob => setBlobData(blob), 'image/png');
-  }, [rawContent, createdLabel, themeKey, hideTags, showQr, authorName, qrUrl, t]);
+    let active = true;
+    canvas.toBlob(blob => { if (active) setBlobData(blob); }, 'image/png');
+    return () => { active = false; };
+  }, [rawContent, createdLabel, themeKey, hideTags, showQr, authorName, qrUrl, mark, t]);
 
   const handleCopyImage = async () => {
     const toast = RootStore.Get(ToastPlugin);
@@ -365,6 +374,7 @@ export const MemoCardImageTab: React.FC<{ note: Note | null }> = ({ note }) => {
   return (
     <div className="flex flex-col gap-3 mt-1">
       <div ref={qrWrapRef} className="hidden" aria-hidden="true">
+        <img src="/logo.svg" alt="" onLoad={event => setMark(event.currentTarget)} onError={() => setMark(null)} />
         <QRCodeCanvas value={qrUrl} size={160} marginSize={1} level="M" bgColor="#FFFFFF" fgColor="#222222" />
       </div>
 

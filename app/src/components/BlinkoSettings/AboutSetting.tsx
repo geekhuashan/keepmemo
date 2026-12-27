@@ -1,7 +1,7 @@
 // blinko.public.value?.version
 
 import { observer } from "mobx-react-lite";
-import { Link, Image, Chip, Button } from "@heroui/react";
+import { Link, Chip, Button } from "@heroui/react";
 import { RootStore } from "@/store";
 import { PromiseState } from "@/store/standard/PromiseState";
 import { Icon } from '@/components/Common/Iconify/icons';
@@ -89,7 +89,7 @@ export const AboutSetting = observer(() => {
       title={t('about')}
     >
       <div className="flex items-start space-x-4 mb-6">
-        <Image src="/logo.png" alt="KeepMemo" className="w-16 h-16 rounded-xl" />
+        <img src="/logo.svg" alt="KeepMemo" width={64} height={64} />
         <div>
           <h2 className="text-xl font-semibold">KeepMemo</h2>
           <div className="flex flex-col gap-2 mt-1">

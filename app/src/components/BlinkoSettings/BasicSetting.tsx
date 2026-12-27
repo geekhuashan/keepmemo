@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { Alert, Button, Input, Switch, Tooltip, Image } from "@heroui/react";
+import { Alert, Button, Input, Switch, Tooltip } from "@heroui/react";
 import { RootStore } from "@/store";
 import { Icon } from '@/components/Common/Iconify/icons';
 import { UserStore } from "@/store/user";
@@ -110,7 +110,7 @@ export const BasicSetting = observer(() => {
                     className="w-10 h-10 rounded-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
                   />
                 ) : (
-                  <Image src="/logo.png" width={30} />
+                  <img src="/logo.svg" alt="KeepMemo" width={30} height={30} />
                 )}
               </UploadFileWrapper>
             </div>
