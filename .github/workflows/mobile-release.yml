@@ -81,6 +81,13 @@ jobs:
         with:
           packages: 'platform-tools'
 
+      - name: Increment the installed version from the last verified APK
+        id: version
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/android_release.py prepare
+
       - name: Install Android NDK 28.2
         run: sdkmanager "ndk;28.2.13676358"
 
@@ -119,13 +126,6 @@ jobs:
 
       - name: Generate Prisma client
         run: bun run prisma:generate
-
-      - name: Increment the installed version from the last verified APK
-        id: version
-        env:
-          REQUESTED_TAG: ${{ inputs.release_tag }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/android_release.py prepare
 
       - name: Build Android APK and AAB
         working-directory: app

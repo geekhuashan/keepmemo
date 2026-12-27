@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -8,6 +9,24 @@ import android_release as release
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_prepare_cli_writes_version_for_tauri_and_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "tauri.conf.json"
+            out = Path(tmp) / "output"
+            conf.write_text(json.dumps({"version": "1.8.10", "identifier": release.APP_ID,
+                                        "bundle": {"iOS": {"minimumSystemVersion": "15.0"}}}))
+            with patch.object(release, "CONFIG", conf), \
+                    patch.dict(os.environ, GITHUB_OUTPUT=str(out), REQUESTED_TAG="auto"), \
+                    patch.object(release, "run", side_effect=["v0.1.3\nv0.1.4", ""]), \
+                    patch.object(release, "verify_previous", return_value=("1.8.10", 1008010)):
+                release.main(["prepare"])
+            built = json.loads(conf.read_text())
+            self.assertEqual(built["version"], "1.8.11")
+            self.assertEqual(built["bundle"]["android"]["versionCode"], 1008011)
+            self.assertEqual(built["bundle"]["iOS"]["minimumSystemVersion"], "15.0")
+            self.assertEqual(out.read_text().splitlines(), [
+                "tag=v0.1.5", "version=1.8.11", "code=1008011", "previous=v0.1.4"])
+
     def test_updates_continue_when_the_web_version_does_not_change(self):
         first = release.next_version("1.8.10", "1.8.10", 1008010)
         second = release.next_version("1.8.10", *first)

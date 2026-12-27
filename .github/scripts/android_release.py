@@ -98,7 +98,7 @@ def verify_previous(apk, tag):
     return version, code
 
 
-def prepare():
+def prepare(_args):
     previous = latest_tag(run("git", "tag", "--list", "v0.1.*").splitlines())
     tag = next_tag(previous, os.environ.get("REQUESTED_TAG", "").strip())
     with tempfile.TemporaryDirectory() as temp:
@@ -187,7 +187,7 @@ def sign(args):
             shutil.copyfile(asset, args.dest / asset.name)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
     commands.add_parser("prepare").set_defaults(func=prepare)
@@ -200,5 +200,9 @@ if __name__ == "__main__":
     signing.add_argument("--code", type=int, required=True)
     signing.add_argument("--tag", required=True)
     signing.set_defaults(func=sign)
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
     arguments.func(arguments)
+
+
+if __name__ == "__main__":
+    main()
