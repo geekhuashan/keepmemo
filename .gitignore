@@ -25,6 +25,12 @@ seed.js
 dist
 .turbo
 keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+keepmemo-release.password
+Android-setup.html
 !**/lute.min.js
 .blinko
 dev-dist

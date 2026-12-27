@@ -13,7 +13,10 @@ run-name: >-
 on:
   push:
     tags:
-      - '*' # Match all tags, not limited to v prefix
+      - '*'
+      # The v0.1.x channel belongs to KeepMemo Mobile Release. Do not
+      # attach a second Android build signed by the legacy upload key.
+      - '!v0.1.*'
   repository_dispatch:
     types: [trigger-app-release]
   workflow_dispatch:
