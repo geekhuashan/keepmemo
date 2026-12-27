@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { PromisePageState, PromiseState } from './standard/PromiseState';
 import { Store } from './standard/base';
 import { helper } from '@/lib/helper';
@@ -460,11 +460,31 @@ export class BlinkoStore implements Store {
     return true
   }
 
+  savedHomePage() {
+    const scope = this.draftScope;
+    if (!scope) return;
+    try {
+      return localStorage.getItem(`keepmemo:${scope}:homePage`);
+    } catch {
+      return undefined;
+    }
+  }
+
   config = new PromiseState({
     loadingLock: false,
-    function: async () => {
-      const res = await api.config.list.query()
-      return res
+    function: async (): Promise<Awaited<ReturnType<typeof api.config.list.query>> | undefined> => {
+      const scope = this.draftScope;
+      const config = await api.config.list.query(undefined, { context: { skipBatch: true } });
+      if (scope !== this.draftScope) return this.config.value;
+      if (scope) {
+        try {
+          // Only the route preference is needed on the next cold start.
+          localStorage.setItem(`keepmemo:${scope}:homePage`, config?.defaultHomePage || 'all');
+        } catch {
+          // A storage quota failure must not discard live configuration.
+        }
+      }
+      return config;
     }
   })
 
@@ -542,10 +562,9 @@ export class BlinkoStore implements Store {
   }
 
   firstLoad() {
-    this.tagList.call()
-    this.config.call()
-    this.dailyReviewNoteList.call()
-    this.task.call()
+    // UserStore initializes settings once. Review fetches its own deck on open.
+    this.tagList.call();
+    this.task.call();
   }
 
 
@@ -573,6 +592,7 @@ export class BlinkoStore implements Store {
     for (const list of [this.noteList, this.blinkoList, this.todoList, this.noteOnlyList, this.trashList,
       this.archivedList, this.referenceSearchList, this.resourceList]) list.reset();
     this.tagList.setValue(null);
+    this.config.setValue(null);
     this.noteDetail.setValue(null);
     this.dailyReviewNoteList.setValue([]);
     this.randomReviewNoteList.setValue([]);
@@ -606,6 +626,14 @@ export class BlinkoStore implements Store {
   useQuery() {
     const [searchParams] = useSearchParams();
     const location = useLocation();
+    const wasOnline = useRef(this.isOnline);
+    useEffect(() => {
+      // Rehydrate an offline first page on reconnect. Going offline should
+      // leave the already visible notes in place.
+      if (!wasOnline.current && this.isOnline) this.forceQuery++;
+      wasOnline.current = this.isOnline;
+    }, [this.isOnline]);
+
     useEffect(() => {
       const path = searchParams.get('path');
       const tagId = Number(searchParams.get('tagId'));

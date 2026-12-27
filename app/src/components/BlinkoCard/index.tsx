@@ -110,11 +110,13 @@ export const BlinkoCard = observer(({ blinkoItem, account, isShareMode = false, 
   return (
     <>
       {/* Fullscreen Editor Overlay */}
-      <FullscreenEditor
-        blinkoItem={blinkoItem}
-        isOpen={isFullscreenEditorOpen}
-        onClose={() => setIsFullscreenEditorOpen(false)}
-      />
+      {isFullscreenEditorOpen && (
+        <FullscreenEditor
+          blinkoItem={blinkoItem}
+          isOpen
+          onClose={() => setIsFullscreenEditorOpen(false)}
+        />
+      )}
 
       {(() => {
         const cardContent = (

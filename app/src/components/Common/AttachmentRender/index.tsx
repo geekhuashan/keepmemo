@@ -11,7 +11,7 @@ import { Icon } from '@/components/Common/Iconify/icons';
 import { Popover, PopoverContent, PopoverTrigger } from '@heroui/popover';
 import { BlinkoCard } from '@/components/BlinkoCard';
 import { EditorStore } from '../Editor/editorStore';
-import { DraggableFileGrid } from './DraggableFileGrid';
+import { FileGrid } from './FileGrid';
 import { AudioRender } from './audioRender';
 import { downloadFromLink } from '@/lib/tauriHelper';
 import { getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
@@ -72,7 +72,7 @@ const AttachmentsRender = observer((props: IProps) => {
       <AudioRender files={files} preview={preview} />
 
       {/* other file render */}
-      <DraggableFileGrid
+      <FileGrid
         files={files}
         preview={preview}
         type="other"

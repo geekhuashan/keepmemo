@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "先记着需要使用麦克风来录制语音笔记。";
+"NSLocalNetworkUsageDescription" = "先记着需要访问本地网络，以连接你指定的自托管服务器。";

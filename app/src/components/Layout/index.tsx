@@ -9,7 +9,7 @@ import { BaseStore } from '@/store/baseStore';
 import { ScrollArea } from '../Common/ScrollArea';
 import { BlinkoRightClickMenu } from '@/components/BlinkoRightClickMenu';
 import { useMediaQuery } from 'usehooks-ts';
-import { slide as Menu } from 'react-burger-menu';
+import Menu from 'react-burger-menu/lib/menus/slide';
 import { eventBus } from '@/lib/event';
 import AiWritePop from '../Common/PopoverFloat/aiWritePop';
 import { CaptureStatsProvider } from './CaptureStats';
@@ -129,7 +129,8 @@ export const CommonLayout = observer(({ children, header }: { children?: React.R
     return () => { eventBus.off('close-sidebar', close); };
   }, [isPc]);
 
-  if (['/signin', '/quicknote', '/quickai', '/quicktool', '/signup', '/api-doc', '/editor', '/oauth-callback'].includes(pathname)
+  if (!user.isLogin || user.requiresTwoFactor
+    || ['/signin', '/quicknote', '/quickai', '/quicktool', '/signup', '/api-doc', '/editor', '/oauth-callback'].includes(pathname)
     || pathname.includes('/share') || pathname.includes('/ai-share')) return <>{children}</>;
 
   const width = blinko.config.value?.maxHomePageWidth;

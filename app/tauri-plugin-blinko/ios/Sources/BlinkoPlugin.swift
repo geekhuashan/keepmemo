@@ -12,6 +12,46 @@ struct SetColorArgs: Decodable {
 }
 
 final class BlinkoPlugin: Plugin {
+  private var firstNavigation: NSKeyValueObservation?
+
+  // UIKit dismisses the storyboard before WKWebView has a document to draw.
+  // Keep only the mark in that gap. Never obscure or intercept the page.
+  override func load(webview: WKWebView) {
+    guard firstNavigation == nil, webview.estimatedProgress < 1,
+          let image = UIImage(named: "LaunchMark") else { return }
+
+    let mark = UIImageView(image: image)
+    mark.frame = CGRect(x: webview.bounds.midX - 32, y: webview.bounds.midY - 32,
+                        width: 64, height: 64)
+    mark.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin,
+                             .flexibleTopMargin, .flexibleBottomMargin]
+    mark.isUserInteractionEnabled = false
+    mark.isAccessibilityElement = false
+    webview.addSubview(mark)
+
+    let finish = { [weak self, weak mark] in
+      guard let mark = mark else { return }
+      mark.removeFromSuperview()
+      self?.firstNavigation = nil
+    }
+    firstNavigation = webview.observe(\.isLoading, options: [.new]) { view, _ in
+      guard !view.isLoading else { return }
+      // Navigation can finish while WebKit is still displaying a blank surface.
+      // Wait for a render opportunity in the page, without blocking input or JS.
+      if #available(iOS 14.0, *) {
+        view.callAsyncJavaScript("""
+          const image = document.querySelector('#keepmemo-launch img');
+          if (image) await image.decode().catch(() => {});
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          """, arguments: [:], in: nil, in: .defaultClient) { _ in finish() }
+      } else {
+        finish()
+      }
+    }
+    // A cancelled navigation might never deliver a completion notification.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)
+  }
+
   @objc public func setcolor(_ invoke: Invoke) throws {
     do {
       let args = try invoke.parseArgs(SetColorArgs.self)

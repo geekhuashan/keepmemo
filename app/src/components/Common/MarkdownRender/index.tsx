@@ -1,15 +1,12 @@
 import { helper } from '@/lib/helper';
 import { useTheme } from 'next-themes';
-import React, { useRef } from 'react';
-import ReactMarkdown from 'react-markdown';
+import React, { lazy, Suspense, useRef } from 'react';
+import ReactMarkdown, { type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { observer } from 'mobx-react-lite';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { RootStore } from '@/store';
 import rehypeRaw from 'rehype-raw';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import 'katex/dist/katex.min.css';
 import { Code } from './Code';
 import { LinkPreview } from './LinkPreview';
 import { ImageWrapper } from './ImageWrapper';
@@ -18,9 +15,22 @@ import { TableWrapper } from './TableWrapper';
 import { Link, useLocation } from 'react-router-dom';
 import remarkTaskList from 'remark-task-list';
 import { Skeleton } from '@heroui/react';
-import { MermaidWrapper } from './MermaidWrapper';
-import { MarkmapWrapper } from './MarkmapWrapper';
-import { EchartsWrapper } from './EchartsWrapper';
+
+// Keep a slow diagram or highlighter local to its own code block.
+const MermaidWrapper = lazy(() => import('./MermaidWrapper').then(m => ({ default: m.MermaidWrapper })));
+const MarkmapWrapper = lazy(() => import('./MarkmapWrapper').then(m => ({ default: m.MarkmapWrapper })));
+const EchartsWrapper = lazy(() => import('./EchartsWrapper').then(m => ({ default: m.EchartsWrapper })));
+const MathMarkdown = lazy(() => import('./MathMarkdown'));
+
+function Markdown(props: Options) {
+  // Dollar-delimited math and math code/HTML blocks need the KaTeX renderer.
+  if (!/[$]|math/i.test(props.children || '')) return <ReactMarkdown {...props} />;
+  return (
+    <Suspense fallback={<div className="whitespace-pre-wrap">{props.children}</div>}>
+      <MathMarkdown {...props} />
+    </Suspense>
+  );
+}
 
 function HighlightTags({ text, readOnly }: { text: string; readOnly?: boolean }) {
   const location = useLocation();
@@ -59,25 +69,9 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
   return (
     <div className={`markdown-body ${largeSpacing ? 'markdown-large-spacing' : ''}`}>
       <div ref={contentRef} data-markdown-theme={theme} className={`markdown-body content ${largeSpacing ? 'markdown-large-spacing' : ''}`}>
-        <ReactMarkdown
-          remarkPlugins={[
-            [remarkGfm, { table: false }],
-            remarkTaskList,
-            [remarkMath, {
-              singleDollarTextMath: true,
-              inlineMath: [['$', '$']],
-              blockMath: [['$$', '$$']]
-            }]
-          ]}
-          rehypePlugins={[
-            rehypeRaw,
-            [rehypeKatex, {
-              throwOnError: false,
-              output: 'html',
-              trust: true,
-              strict: false
-            }]
-          ]}
+        <Markdown
+          remarkPlugins={[[remarkGfm, { table: false }], remarkTaskList]}
+          rehypePlugins={[rehypeRaw]}
           components={{
             p: ({ node, children }) => {
               // Check if paragraph contains only a single link
@@ -153,19 +147,17 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
               const match = /language-(\w+)/.exec(className || '');
               const language = match ? match[1] : '';
 
-              if (language === 'mermaid') {
-                return <MermaidWrapper content={String(children || '')} />;
+              const text = String(children || '');
+              if (language === 'mermaid' || language === 'mindmap' || language === 'echarts') {
+                return (
+                  <Suspense fallback={<code>{children}</code>}>
+                    {language === 'mermaid' ? <MermaidWrapper content={text} />
+                      : language === 'mindmap' ? <MarkmapWrapper content={text} />
+                      : <EchartsWrapper options={text.trim()} />}
+                  </Suspense>
+                );
               }
-
-              if (language === 'mindmap') {
-                return <MarkmapWrapper content={String(children || '')} />;
-              }
-
-              if (language === 'echarts') {
-                return <EchartsWrapper options={String(children || '').trim()} />;
-              }
-
-              return <Code node={node} className={className} {...props}>{children}</Code>;
+              return <Code className={className} {...props}>{children}</Code>;
             },
             a: ({ node, children }) => {
               const href = node?.properties?.href;
@@ -197,7 +189,7 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
           }}
         >
           {content}
-        </ReactMarkdown>
+        </Markdown>
       </div>
     </div>
   );
@@ -205,7 +197,7 @@ export const MarkdownRender = observer(({ content = '', onChange, isShareMode, l
 
 export const StreamingCodeBlock = observer(({ markdown }: { markdown: string }) => {
   return (
-    <ReactMarkdown components={{ code: Code }}>
+    <ReactMarkdown components={{ code: ({ node, ...props }) => <Code {...props} /> }}>
       {markdown}
     </ReactMarkdown>
   );

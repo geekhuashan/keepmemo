@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useRef, useEffect, useState } from 'react';
 import { Modal, ModalContent, ModalBody, Input, Button, Divider } from '@heroui/react';
 import { Icon } from '@/components/Common/Iconify/icons';
 import { useTranslation } from 'react-i18next';
@@ -10,13 +10,15 @@ import { api } from '@/lib/trpc';
 import { cn } from '@/lib/utils';
 import { Note, ResourceType } from '@shared/lib/types';
 import { ScrollArea } from '../Common/ScrollArea';
-import { ResourceItemPreview } from '@/components/BlinkoResource/ResourceItem';
-import { allSettings } from '@/pages/settings';
+import { availableSettings, type SettingItem } from '@/lib/settingsCatalog';
+import { UserStore } from '@/store/user';
 import { LoadingAndEmpty } from '../Common/LoadingAndEmpty';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
-import { downloadFromLink } from '@/lib/tauriHelper';
+import { downloadFromLink, isDesktop } from '@/lib/tauriHelper';
 
+
+const ResourceItemPreview = lazy(() => import('@/components/BlinkoResource/ResourceItem').then(m => ({ default: m.ResourceItemPreview })));
 
 interface GlobalSearchProps {
   isOpen: boolean;
@@ -67,11 +69,12 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
   const searchInputRef = useRef<HTMLInputElement>(null);
   const blinkoStore = RootStore.Get(BlinkoStore);
   const aiStore = RootStore.Get(AiStore);
+  const admin = RootStore.Get(UserStore).isSuperAdmin;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('searchText') || '');
   const [searchResults, setResults] = useState<{
-    notes: Note[]; resources: ResourceType[]; settings: typeof allSettings;
+    notes: Note[]; resources: ResourceType[]; settings: SettingItem[];
   }>({ notes: [], resources: [], settings: [] });
   const [isSearching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -96,7 +99,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
       ]);
       if (!current) return;
       const term = query.toLowerCase();
-      const settings = allSettings.filter(item => item.key !== 'all' &&
+      const settings = availableSettings(admin, isDesktop()).filter(item =>
         [item.title, t(item.title), ...item.keywords || []].some(text => text.toLowerCase().includes(term))).slice(0, 5);
       setResults({
         notes: notes.status === 'fulfilled' ? notes.value : [],
@@ -107,7 +110,7 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
       setSearching(false);
     }, 240);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [query, isAiQuestion, t]);
+  }, [query, isAiQuestion, t, admin]);
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
@@ -158,11 +161,13 @@ export const GlobalSearch = observer(({ isOpen, onOpenChange }: GlobalSearchProp
 
   const renderResourceItem = (resource: ResourceType) => (
     <div key={resource.id} className="hover:bg-default-100 rounded-md cursor-pointer transition-colors" onClick={() => navigateToResource(resource)}>
-      <ResourceItemPreview item={resource} onClick={() => navigateToResource(resource)} showExtraInfo={true} showAssociationIcon={true} className="hover:bg-transparent" />
+      <Suspense fallback={<span>{resource.name}</span>}>
+        <ResourceItemPreview item={resource} onClick={() => navigateToResource(resource)} showExtraInfo={true} showAssociationIcon={true} className="hover:bg-transparent" />
+      </Suspense>
     </div>
   );
 
-  const renderSettingItem = (setting: any) => (
+  const renderSettingItem = (setting: SettingItem) => (
     <div key={setting.key} className="flex gap-2 items-center p-2 hover:bg-default-100 rounded-md cursor-pointer transition-colors" onClick={() => navigateToSetting(setting.key)}>
       <div className="p-2 rounded-md bg-warning-50">
         <Icon icon={setting.icon} className="text-warning" />

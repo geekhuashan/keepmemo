@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">KeepMemo logo</title>
+  <desc id="desc">A clean rounded emerald square with minimalist white memo strokes.</desc>
+
+  <rect x="32" y="32" width="448" height="448" rx="124" fill="#30CF79"/>
+  <path d="M166 138V374" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round"/>
+  <path d="M194 258L344 142" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M194 258L344 370" fill="none" stroke="#FFFFFF" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="372" cy="256" r="18" fill="#FFFFFF" fill-opacity="0.88"/>
+</svg>

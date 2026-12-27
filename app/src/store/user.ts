@@ -17,8 +17,9 @@ import { DialogStore } from './module/Dialog';
 import { ShowTwoFactorModal } from '@/components/Common/TwoFactorModal';
 import { ToastPlugin } from './module/Toast/Toast';
 import { StorageState } from './standard/StorageState';
-import { getBlinkoEndpoint } from '@/lib/blinkoEndpoint';
-import { isInTauri, keepMemoThemeColor, setTauriTheme } from '@/lib/tauriHelper';
+import { isTauriAndEndpointUndefined } from '@/lib/blinkoEndpoint';
+import { iosLanguage, isIOSApp } from '@/lib/iosLanguage';
+import { keepMemoThemeColor, setTauriTheme } from '@/lib/tauriHelper';
 import { FontManager } from '@/lib/fontManager';
 
 export class UserStore implements Store {
@@ -98,9 +99,7 @@ export class UserStore implements Store {
 
   canRegister = new PromiseState({
     function: async () => {
-      if (isInTauri() && getBlinkoEndpoint() == '') {
-        return
-      }
+      if (isTauriAndEndpointUndefined()) return;
       return await api.users.canRegister.mutate();
     }
   });
@@ -202,7 +201,27 @@ export class UserStore implements Store {
 
   async initializeSettings(setTheme: (theme: string) => void, i18n: any) {
     const base = RootStore.Get(BaseStore);
-    const config = await this.blinko.config.call()
+    const savedLanguage = localStorage.getItem('userLanguage');
+    const savedTheme = localStorage.getItem('userTheme');
+
+    if (savedLanguage && !this.languageInitialized) {
+      base.changeLanugage(i18n, savedLanguage);
+      this.languageInitialized = true;
+    }
+
+    if (savedTheme && !this.themeInitialized) {
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      const themeToSet = savedTheme === 'system' ? systemTheme : savedTheme;
+      setTheme(themeToSet);
+      this.updatePWAColor(themeToSet);
+      setTauriTheme(themeToSet).catch(console.error);
+      this.themeInitialized = true;
+    }
+
+    if (!base.isOnline || isTauriAndEndpointUndefined()) return;
+    const scope = this.blinko.draftScope;
+    const config = await this.blinko.config.call();
+    if (scope !== this.blinko.draftScope) return;
     this.updateAppTitle(config?.customTitle);
     const handleFeatureRoute = (
       featureKey: 'hub' | 'ai',
@@ -254,23 +273,6 @@ export class UserStore implements Store {
       icon: 'hugeicons:pacman-02'
     }, 'isHubInitialized');
 
-    const savedLanguage = localStorage.getItem('userLanguage');
-    const savedTheme = localStorage.getItem('userTheme');
-
-    if (savedLanguage && !this.languageInitialized) {
-      RootStore.Get(BaseStore).changeLanugage(i18n, savedLanguage);
-      this.languageInitialized = true;
-    }
-
-    if (savedTheme && !this.themeInitialized) {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      const themeToSet = savedTheme === 'system' ? systemTheme : savedTheme;
-      setTheme(themeToSet);
-      this.updatePWAColor(themeToSet);
-      setTauriTheme(themeToSet).catch(console.error);
-      this.themeInitialized = true;
-    }
-
     const darkElement = document.querySelector('.dark')
     const lightElement = document.querySelector('.light')
 
@@ -294,9 +296,11 @@ export class UserStore implements Store {
     if (this.isLogin) {
       try {
         if (config) {
-          if (config.language && config.language !== savedLanguage) {
-            localStorage.setItem('userLanguage', config.language);
-            RootStore.Get(BaseStore).changeLanugage(i18n, config.language);
+          // A device preference also survives a slow or failed setting sync.
+          const language = isIOSApp ? iosLanguage(savedLanguage) ?? iosLanguage(config.language) : config.language;
+          if (language && language !== savedLanguage && localStorage.getItem('userLanguage') === savedLanguage) {
+            localStorage.setItem('userLanguage', language);
+            base.changeLanugage(i18n, language);
           }
 
           if (config.theme && config.theme !== savedTheme) {
@@ -380,7 +384,7 @@ export class UserStore implements Store {
 
     useEffect(() => {
       this.initializeSettings(setTheme, i18n);
-    }, []);
+    }, [this.blinko.isOnline]);
 
     useEffect(() => {
       this.updateAppTitle(this.blinko.config.value?.customTitle);
@@ -394,9 +398,6 @@ export class UserStore implements Store {
       eventBus.on('user:token', (tokenData) => {
         this.handleToken(tokenData, () => {
           this.initializeSettings(setTheme, i18n);
-          if (tokenData?.user?.id) {
-            this.userInfo.call(Number(tokenData.user.id));
-          }
         });
       });
 
@@ -439,8 +440,8 @@ export class UserStore implements Store {
     }, []);
 
     useEffect(() => {
-      this.userInfo.call(Number(this.id));
-    }, [this.id]);
+      if (this.blinko.isOnline && this.id && this.isLogin && !this.requiresTwoFactor) this.userInfo.call(Number(this.id));
+    }, [this.blinko.isOnline, this.id, this.isLogin, this.requiresTwoFactor]);
 
     useEffect(() => {
       const handleSignout = () => {

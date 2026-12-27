@@ -6,7 +6,7 @@ import { Icon } from '@/components/Common/Iconify/icons';
 import { DeleteIcon, DownloadIcon, InsertConextButton, CopyIcon } from './icons';
 import { observer } from 'mobx-react-lite';
 import { useMediaQuery } from 'usehooks-ts';
-import { DraggableFileGrid } from './DraggableFileGrid';
+import { FileGrid } from './FileGrid';
 import axiosInstance from '@/lib/axios';
 import { getBlinkoFileUrl } from '@/lib/blinkoEndpoint';
 import { RootStore } from '@/store';
@@ -146,7 +146,7 @@ const ImageRender = observer((props: IProps) => {
 
   return (
     <PhotoProvider>
-      <DraggableFileGrid
+      <FileGrid
         files={files}
         preview={preview}
         columns={columns}

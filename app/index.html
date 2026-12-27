@@ -27,15 +27,25 @@
   <link rel="shortcut icon" href="/favicon.svg" />
   <title>KeepMemo · 先记着</title>
 
-  <!-- 
-  <script src="https://unpkg.com/vconsole@latest/dist/vconsole.min.js"></script>
-  <script>
-    var vConsole = new window.VConsole();
-  </script> -->
+  <style>
+    #keepmemo-launch { display: none; }
+    @supports (-webkit-touch-callout: none) {
+      #keepmemo-launch {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        background: #fff; pointer-events: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        #keepmemo-launch { background: #000; }
+      }
+    }
+  </style>
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Matches LaunchScreen.storyboard until React commits its first frame. -->
+    <div id="keepmemo-launch" aria-hidden="true"><img src="/logo.svg" width="64" height="64" alt="" /></div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
   <script type="text/javascript" id="vditorIconScript">
     document.body.insertAdjacentHTML('afterBegin', `

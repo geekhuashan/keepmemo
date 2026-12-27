@@ -74,31 +74,8 @@ export default defineConfig({
     outDir: "../dist/public",
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
-    rollupOptions: {
-      output: {
-        manualChunks: (id) => {
-          if (id.includes('node_modules/react') || 
-              id.includes('node_modules/react-dom') || 
-              id.includes('node_modules/react-router-dom')) {
-            return 'react-vendor';
-          }
-          
-          if (id.includes('node_modules/@react-') || 
-              id.includes('node_modules/react-') || 
-              id.includes('node_modules/@ui-') || 
-              id.includes('node_modules/@headlessui') || 
-              id.includes('node_modules/headlessui')) {
-            return 'ui-components';
-          }
-          
-          if (id.includes('node_modules/lodash') || 
-              id.includes('node_modules/axios') || 
-              id.includes('node_modules/date-fns')) {
-            return 'utils';
-          }
-        }
-      }
-    }
+    // Let Rollup split by actual usage. Prefix buckets like "react*" also pull
+    // optional highlighters and 3D settings into the first WebView load.
   },
   clearScreen: false,
   server: {

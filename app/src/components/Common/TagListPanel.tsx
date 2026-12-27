@@ -6,7 +6,6 @@ import { BlinkoStore } from "@/store/blinkoStore";
 import { Icon } from '@/components/Common/Iconify/icons';
 import { SideBarItem } from "../Layout";
 import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input, Button } from "@heroui/react";
-import EmojiPicker, { EmojiStyle, Theme } from 'emoji-picker-react';
 import { useTheme } from "next-themes";
 import { ShowUpdateTagDialog } from "./UpdateTagPop";
 import { api } from "@/lib/trpc";
@@ -36,7 +35,8 @@ const Emoji = ({ icon }: { icon: string }) => {
   </span>
 }
 
-const ShowEmojiPicker = (element, theme) => {
+const ShowEmojiPicker = async (element, theme) => {
+  const { default: EmojiPicker, EmojiStyle, Theme } = await import('emoji-picker-react');
   RootStore.Get(DialogStore).setData({
     isOpen: true,
     title: 'Emoji Picker',

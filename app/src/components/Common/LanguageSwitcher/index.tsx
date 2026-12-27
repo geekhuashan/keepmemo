@@ -9,6 +9,7 @@ import { RootStore } from '@/store';
 import { BaseStore } from '@/store/baseStore';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Common/Iconify/icons';
+import { isIOSApp } from '@/lib/iosLanguage';
 
 interface LanguageSwitcherProps {
   value?: string;
@@ -21,10 +22,11 @@ const LanguageSwitcher = ({ value, onChange }: LanguageSwitcherProps = {}) => {
   
   function onSelectChange(nextLocale: string) {
     baseStore.changeLanugage(i18n, nextLocale)
+    if (isIOSApp) localStorage.setItem('userLanguage', nextLocale);
     onChange?.(nextLocale)
   }
 
-  const currentLocale = value || baseStore.locale.value
+  const currentLocale = isIOSApp ? i18n.resolvedLanguage : value || baseStore.locale.value;
   
   return (
     <Dropdown>
@@ -34,7 +36,10 @@ const LanguageSwitcher = ({ value, onChange }: LanguageSwitcherProps = {}) => {
         </Button>
       </DropdownTrigger>
 
-      <DropdownMenu className="p-2 space-y-1">
+      <DropdownMenu
+        className="p-2 space-y-1"
+        classNames={{ list: 'max-h-[min(40vh,20rem)] overflow-y-auto overscroll-contain' }}
+      >
         {baseStore.locales.map((locale) => (
           <DropdownItem
             key={locale.value}

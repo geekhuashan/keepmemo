@@ -1,42 +1,11 @@
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { isIOSApp } from '@/lib/iosLanguage';
 
 export const LoadingPage = () => {
-  const [show, setShow] = useState(true);
-  
-  useEffect(() => {
-    const minDisplayTime = 500;
-    const startTime = Date.now();
-    
-    return () => {
-      const elapsedTime = Date.now() - startTime;
-      if (elapsedTime < minDisplayTime) {
-        const remainingTime = minDisplayTime - elapsedTime;
-        setTimeout(() => setShow(false), remainingTime);
-      } else {
-        setShow(false);
-      }
-    };
-  }, []);
-
+  const launching = isIOSApp && ['/', '/signin'].includes(window.location.pathname);
   return (
-    <AnimatePresence>
-      {show && (
-        <motion.div 
-          className="fixed inset-0 flex items-center justify-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
-        >
-          <div className="rounded-3xl overflow-hidden">
-            <img
-              src="/loading.gif"
-              className="w-[70px] h-[70px] md:w-[100px] md:h-[100px] object-contain"
-            />
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div role="progressbar" aria-label="KeepMemo" className="pointer-events-none fixed inset-0 flex items-center justify-center">
+      {launching ? <img src="/logo.svg" width={64} height={64} alt="" /> :
+        <span className="size-6 rounded-full border-2 border-current border-t-transparent opacity-40 motion-safe:animate-spin" />}
+    </div>
   );
-}; 
+};

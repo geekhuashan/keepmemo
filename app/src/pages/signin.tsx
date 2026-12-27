@@ -12,7 +12,7 @@ import { AuthFrame } from "@/components/Auth/AuthFrame";
 import { signIn } from "@/components/Auth/auth-client";
 import { useNavigate } from "react-router-dom";
 import { Link } from 'react-router-dom';
-import { saveBlinkoEndpoint, getSavedEndpoint, getBlinkoEndpoint } from "@/lib/blinkoEndpoint";
+import { saveBlinkoEndpoint, getSavedEndpoint, getBlinkoEndpoint, isTauriAndEndpointUndefined } from "@/lib/blinkoEndpoint";
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import { BlinkoStore } from "@/store/blinkoStore";
@@ -50,10 +50,6 @@ export default function Component() {
   const blinko = RootStore.Get(BlinkoStore);
 
   useEffect(() => {
-    blinko.config.call();
-  }, []);
-
-  useEffect(() => {
     const checkTauriEnv = async () => {
       try {
         const isTauri = !!(window as any).__TAURI__;
@@ -67,9 +63,8 @@ export default function Component() {
   }, []);
 
   useEffect(() => {
-    api.public.oauthProviders.query().then(providers => {
-      setProviders(providers);
-    });
+    if (isTauriAndEndpointUndefined()) return;
+    api.public.oauthProviders.query().then(setProviders).catch(() => setProviders([]));
   }, []);
 
   const SignIn = new PromiseState({

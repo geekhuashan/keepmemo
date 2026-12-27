@@ -1,4 +1,4 @@
-import Editor from '../Common/Editor';
+import Editor from '../Common/Editor/LazyEditor';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/trpc';
 import { UserStore } from '@/store/user';

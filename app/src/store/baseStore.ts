@@ -3,6 +3,7 @@ import { StorageState } from './standard/StorageState';
 import { makeAutoObservable } from 'mobx';
 import { useEffect } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
+import { iosLanguage, isIOSApp } from '@/lib/iosLanguage';
 export class BaseStore implements Store {
   sid = 'BaseStore';
   constructor() {
@@ -108,11 +109,13 @@ export class BaseStore implements Store {
     { value: 'ko', label: '한국어' },
     { value: 'ja', label: '日本語' },
     { value: 'nl', label: 'Nederlands' },
-  ];
+  ].filter(({ value }) => !isIOSApp || value === 'en' || value === 'zh');
 
-  changeLanugage(i18n, locale) {
-    i18n.changeLanguage(locale);
-    this.locale.save(locale);
+  changeLanugage(i18n, locale: string) {
+    const language = isIOSApp ? iosLanguage(locale) : locale;
+    if (!language) return;
+    if (i18n.language !== language) i18n.changeLanguage(language);
+    this.locale.save(language);
   }
 
   isOnline: boolean = typeof window !== 'undefined' ? window.navigator.onLine : true;

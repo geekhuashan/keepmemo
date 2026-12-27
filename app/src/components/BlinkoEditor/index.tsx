@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite"
-import Editor from "../Common/Editor"
+import Editor from "../Common/Editor/LazyEditor"
 import { RootStore } from "@/store"
 import { BlinkoStore } from "@/store/blinkoStore"
 import dayjs from "@/lib/dayjs"

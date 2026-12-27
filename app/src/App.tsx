@@ -1,5 +1,6 @@
-import { useState, useEffect, lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { useState, useEffect, lazy, Suspense, type ReactNode } from "react";
+import { observer } from "mobx-react-lite";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { ThemeProvider } from 'next-themes';
 import { Inspector, InspectParams } from 'react-dev-inspector';
 import { HeroUIProvider } from '@heroui/react';
@@ -15,19 +16,20 @@ import { LoadingPage } from '@/components/Common/LoadingPage';
 import { PluginManagerStore } from '@/store/plugin/pluginManagerStore';
 import { RootStore } from '@/store';
 import { UserStore } from '@/store/user';
-import { getTokenData, setNavigate } from '@/components/Auth/auth-client';
+import { setNavigate } from '@/components/Auth/auth-client';
 import { BlinkoStore } from '@/store/blinkoStore';
 import { useAndroidShortcuts } from '@/lib/hooks';
 import { useQuickaiHotkey } from '@/hooks/useQuickaiHotkey';
 import { useInitialHotkeySetup } from '@/hooks/useInitialHotkeySetup';
 import { isInTauri, isDesktop } from "@/lib/tauriHelper";
 import { listen } from "@tauri-apps/api/event";
-import QuickNotePage from "./pages/quicknote";
-import QuickAIPage from "./pages/quickai";
-import QuickToolPage from "./pages/quicktool";
 import { useQuicknoteHotkey } from "./hooks/useQuicknoteHotkey";
+import HomePage from './pages/index';
+import { isTauriAndEndpointUndefined } from '@/lib/blinkoEndpoint';
 
-const HomePage = lazy(() => import('./pages/index'));
+const QuickNotePage = lazy(() => import('./pages/quicknote'));
+const QuickAIPage = lazy(() => import('./pages/quickai'));
+const QuickToolPage = lazy(() => import('./pages/quicktool'));
 const SignInPage = lazy(() => import('./pages/signin'));
 const SignUpPage = lazy(() => import('./pages/signup'));
 const HubPage = lazy(() => import('./pages/hub'));
@@ -44,74 +46,50 @@ const ShareIndexPage = lazy(() => import('./pages/share'));
 const ShareDetailPage = lazy(() => import('./pages/share/[id]'));
 const AiSharePage = lazy(() => import('./pages/ai-share'));
 
-const HomeRedirect = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
+const HomeRedirect = observer(() => {
+  const { key, search, hash } = useLocation();
   const blinko = RootStore.Get(BlinkoStore);
-  const [searchParams] = useSearchParams();
-  const [loading, setLoading] = useState(true);
-  
+  const [initialHome] = useState(() => blinko.savedHomePage());
+  const [settled, setSettled] = useState(false);
+  const directVisit = key === 'default' && !search && !hash;
+  const config = !settled && directVisit ? blinko.config.value : null;
+  const home = config?.defaultHomePage ?? initialHome;
+  const redirect = directVisit && !settled && home && home !== 'all' ? home : null;
+
+  // Never replace an explicit filter, a deep link or a page the user has
+  // started interacting with while the first settings request was in flight.
   useEffect(() => {
-    const redirectToDefaultPage = async () => {
-      await blinko.config.call();
-      const defaultHomePage = blinko.config.value?.defaultHomePage;
-      const currentPath = searchParams.get('path');
-      const isDirectNavigation = location.key === 'default';
-      if (currentPath || !defaultHomePage || defaultHomePage === 'all' || !isDirectNavigation) {
-        setLoading(false);
-        return;
-      }
-      
-      navigate(`/?path=${defaultHomePage}`, { replace: true });
+    // Keep Navigate mounted until the router commits the new location.
+    if (settled || redirect) return;
+    if (!directVisit || config) {
+      setSettled(true);
+      return;
+    }
+    const cancel = () => setSettled(true);
+    window.addEventListener('pointerdown', cancel, true);
+    window.addEventListener('keydown', cancel, true);
+    return () => {
+      window.removeEventListener('pointerdown', cancel, true);
+      window.removeEventListener('keydown', cancel, true);
     };
-    
-    redirectToDefaultPage();
-  }, [navigate, searchParams, location]);
-  
-  if (loading) {
-    return <LoadingPage />;
-  }
-  
+  }, [directVisit, settled, config, redirect]);
+
+  if (redirect) return <Navigate to={'/?path=' + encodeURIComponent(redirect)} replace />;
   return <HomePage />;
-};
+});
 
-const ProtectedRoute = ({ children }) => {
+const ProtectedRoute = observer(({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [isChecking, setIsChecking] = useState(true);
-  const userStore = RootStore.Get(UserStore);
+  const user = RootStore.Get(UserStore);
+  useEffect(() => { setNavigate(navigate); }, [navigate]);
 
-  useEffect(() => {
-    setNavigate(navigate);
-  }, [navigate]);
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      const publicRoutes = ['/signin', '/signup', '/share', '/_offline', '/oauth-callback', '/ai-share', '/oauth-callback'];
-      const isPublicRoute = publicRoutes.some(route =>
-        location.pathname === route || location.pathname.startsWith('/share/') || location.pathname.startsWith('/ai-share/')
-      );
-      if (!userStore.isLogin && !isPublicRoute) {
-        const tokenData = await getTokenData();
-
-        if (!tokenData?.user?.id) {
-          console.log('No valid token, redirecting to login page');
-          navigate('/signin', { replace: true });
-        }
-      }
-
-      setIsChecking(false);
-    };
-
-    checkAuth();
-  }, [userStore.isLogin]);
-
-  if (isChecking) {
-    return <LoadingPage />;
+  // StorageState has already restored the token synchronously. The API still
+  // validates it and a rejected session follows the normal sign-out path.
+  if (!user.isLogin || user.requiresTwoFactor) {
+    return <><LoadingPage /><Navigate to="/signin" replace /></>;
   }
-
-  return children;
-};
+  return <>{children}</>;
+});
 
 // Detect current window type
 const getWindowType = () => {
@@ -128,6 +106,17 @@ const getWindowType = () => {
 function AppRoutes() {
   const navigate = useNavigate();
   const windowType = getWindowType();
+  const hasServer = !isTauriAndEndpointUndefined();
+
+  useEffect(() => {
+    if (!hasServer) return;
+    const loadPlugins = () => {
+      void RootStore.Get(PluginManagerStore).initInstalledPlugins().catch(console.error);
+    };
+    if (navigator.onLine) loadPlugins();
+    else window.addEventListener('online', loadPlugins, { once: true });
+    return () => window.removeEventListener('online', loadPlugins);
+  }, [hasServer]);
 
   // Initialize Quick AI hotkey handler inside Router context (only for main window on desktop)
   if (windowType === 'main' && isDesktop()) {
@@ -264,10 +253,6 @@ function App() {
   if (isDesktop()) {
     useInitialHotkeySetup();
   }
-
-  useEffect(() => {
-    RootStore.Get(PluginManagerStore).initInstalledPlugins();
-  }, []);
 
   return (
     <>

@@ -1,8 +1,10 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-
 import Backend from 'i18next-http-backend';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import en from '../../public/locales/en/translation.json';
+import zh from '../../public/locales/zh/translation.json';
+import { initialIOSLanguage, isIOSApp } from './iosLanguage';
 import dayjs from './dayjs';
 
 i18n.on('languageChanged', language => {
@@ -10,24 +12,19 @@ i18n.on('languageChanged', language => {
   dayjs.locale(language.startsWith('zh') ? 'zh' : language);
 });
 
-i18n
-  // load translation using http -> see /public/locales (i.e. https://github.com/i18next/react-i18next/tree/master/example/react/public/locales)
-  // learn more: https://github.com/i18next/i18next-http-backend
-  // want your translations to be loaded from a professional CDN? => https://github.com/locize/react-tutorial#step-2---use-the-locize-cdn
-  .use(Backend)
-  // detect user language
-  // learn more: https://github.com/i18next/i18next-browser-languageDetector
-  .use(LanguageDetector)
-  // pass the i18n instance to react-i18next.
-  .use(initReactI18next)
-  // init i18next
-  // for all options read: https://www.i18next.com/overview/configuration-options
-  .init({
-    fallbackLng: 'en',
-    debug: false,
-    interpolation: {
-      escapeValue: false, // not needed for react as it escapes by default
-    },
+// WKWebView can retry missing regional files for seconds. Keep the two iOS
+// dictionaries in the binary and resolve them before the first React render.
+if (!isIOSApp) i18n.use(Backend).use(LanguageDetector);
+
+i18n.use(initReactI18next).init({
+  fallbackLng: 'en',
+  interpolation: { escapeValue: false },
+  ...(isIOSApp ? {
+    lng: initialIOSLanguage(),
+    supportedLngs: ['zh', 'en'],
+    resources: { zh: { translation: zh }, en: { translation: en } },
+    initAsync: false,
+  } : {
     backend: {
       loadPath: '/locales/{{lng}}/{{ns}}.json?v=keepmemo-1.8.10',
     },
@@ -38,7 +35,7 @@ i18n
       lookupCookie: 'i18next',
       lookupLocalStorage: 'i18nextLng',
     }
-  });
-
+  })
+});
 
 export default i18n;
